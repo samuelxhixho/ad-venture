@@ -305,7 +305,7 @@ const RunnerScene = (() => {
         this.stepIdx++;
         this.mult = next.mult;
         this.h = next.h;
-        const cost = this.L.stepCost;
+        const cost = Math.round(this.L.stepCost * (1 + this.stepIdx * 0.5)); // each step costs more
         Sfx.tone(300 + this.stepIdx * 40, 0.08, 'square', 0.07);
         this.N = Math.max(0, this.N - cost);
         if (this.N <= 0) this.N = 0;
