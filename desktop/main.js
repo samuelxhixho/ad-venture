@@ -1,14 +1,31 @@
 // Windows desktop wrapper: a portrait window that loads the game.
 const { app, BrowserWindow, screen, globalShortcut } = require('electron');
 const path = require('path');
+const fs = require('fs');
+
+// remember window size/position between runs
+const boundsFile = () => path.join(app.getPath('userData'), 'window.json');
+function loadBounds() {
+  try { return JSON.parse(fs.readFileSync(boundsFile(), 'utf8')); } catch (e) { return null; }
+}
+function saveBounds(win) {
+  try { fs.writeFileSync(boundsFile(), JSON.stringify({ ...win.getContentBounds(), full: win.isFullScreen() })); } catch (e) { /* ignore */ }
+}
 
 function createWindow() {
   const area = screen.getPrimaryDisplay().workAreaSize;
   const h = Math.min(960, Math.floor(area.height * 0.92));
   const w = Math.round(h * 9 / 16);
+  const saved = loadBounds();
+  const onScreen = saved && screen.getAllDisplays().some(d => {
+    const a = d.workArea;
+    return saved.x >= a.x - 50 && saved.y >= a.y - 50 && saved.x < a.x + a.width && saved.y < a.y + a.height;
+  });
   const win = new BrowserWindow({
-    width: w,
-    height: h,
+    width: onScreen ? saved.width : w,
+    height: onScreen ? saved.height : h,
+    x: onScreen ? saved.x : undefined,
+    y: onScreen ? saved.y : undefined,
     minWidth: 270,
     minHeight: 480,
     useContentSize: true,
@@ -19,6 +36,8 @@ function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: true },
   });
   win.setMenu(null);
+  if (onScreen && saved.full) win.setFullScreen(true);
+  win.on('close', () => saveBounds(win));
   win.loadFile(path.join(__dirname, '..', 'index.html'));
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
