@@ -2,7 +2,7 @@
 'use strict';
 
 const TowerScene = (() => {
-  const TW = 170, GAP = 40, ROOM_H = 96, GROUND = 850;
+  const TW = 170, GAP = 40, GROUND = 850;
   const towerX = i => 30 + i * (TW + GAP);
 
   return {
@@ -15,6 +15,9 @@ const TowerScene = (() => {
       // tower 0 is the hero's own tower
       this.towers = [[{ kind: 'home', done: true }]].concat(this.L.towers.map(t => t.map(r => Object.assign({ done: false }, r))));
       this.cur = 1;
+      // rooms get taller when towers are short, so the art uses the screen
+      const maxRooms = Math.max(...this.towers.map(t => t.length));
+      this.RH = Math.round(Math.min(125, Math.max(96, (GROUND - 300) / maxRooms)));
       this.heroAt = { t: 0, r: 0 };
       const p = this.roomPos(0, 0);
       this.hero = { x: p.x, y: p.y, flip: false };
@@ -36,12 +39,12 @@ const TowerScene = (() => {
       // floor centre of room r in tower t (world coords)
       const tw = t === 0 ? 120 : TW;
       const x = (t === 0 ? towerX(0) + 25 : towerX(t)) + tw / 2;
-      return { x: t === 0 ? towerX(0) + 85 : x, y: GROUND - r * ROOM_H - 8 };
+      return { x: t === 0 ? towerX(0) + 85 : x, y: GROUND - r * this.RH - 8 };
     },
 
     roomRect(t, r) {
       const p = this.roomPos(t, r);
-      return { x: p.x - TW / 2 + 8, y: p.y - ROOM_H + 12, w: TW - 16, h: ROOM_H - 4 };
+      return { x: p.x - TW / 2 + 8, y: p.y - this.RH + 12, w: TW - 16, h: this.RH - 4 };
     },
 
     update(dt, paused) {
@@ -245,7 +248,7 @@ const TowerScene = (() => {
       const isHome = ti === 0;
       const x0 = isHome ? towerX(0) + 25 : towerX(ti);
       const tw = isHome ? 120 : TW;
-      const top = GROUND - tower.length * ROOM_H;
+      const top = GROUND - tower.length * this.RH;
       const active = ti === this.cur && !this.result;
       // body
       ctx.fillStyle = '#2b2150';
@@ -270,7 +273,7 @@ const TowerScene = (() => {
       if (ti === this.towers.length - 1) this.drawPet(ctx, x0 + tw / 2, top - 70);
 
       tower.forEach((room, ri) => {
-        const rx = x0 + 8, ry = GROUND - (ri + 1) * ROOM_H + 8, rw = tw - 16, rh = ROOM_H - 12;
+        const rx = x0 + 8, ry = GROUND - (ri + 1) * this.RH + 8, rw = tw - 16, rh = this.RH - 12;
         ctx.fillStyle = room.done ? '#3d3266' : '#1e1740';
         D.rr(ctx, rx, ry, rw, rh, 6);
         ctx.fill();
