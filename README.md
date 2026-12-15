@@ -1,8 +1,8 @@
 # AD-VENTURE: the games from the ads, actually playable
 
 You know the mobile-game ads: pull the pin to save the guy, pick the x2 gate, eat the smaller monster...
-and then the real game is something else. This one isn't. Six original mini-games built on those ad
-mechanics, with a shop, achievements, a daily wheel and a daily challenge.
+and then the real game is something else. This one isn't. Eight original mini-games built on those ad
+mechanics, with a shop, achievements, a daily wheel, a daily challenge and reward chests.
 
 ## Modes
 
@@ -14,9 +14,13 @@ mechanics, with a shop, achievements, a daily wheel and a daily challenge.
 | **DOODLE SHIELD** | Draw one line; it freezes. Survive a bee swarm for 7 seconds. Bees path-find around walls. Less ink = more stars. | 20 hand-made (then harder remixes) |
 | **COLOR SORT** | Pour liquids until every tube is one color. Undo, extra tube. | Endless, generated + solver-checked |
 | **JAM BUSTER** | Tap cars to drive them out of a parking jam. Crash 3 times and you lose. | Endless, generated + solvability-checked |
+| **MERGE ARMY** | Buy swordsmen and archers, drag equal units together to merge (2.2x stronger), then watch the auto-battle. | Endless, balanced by simulating a simple player |
+| **HUNGRY HOLE** | Drag a hole around a park, swallow anything smaller than it, grow, clear everything before the timer ends. | Endless, generated (always fully eatable) |
 
-Extras: coins, 12 skins, 3 upgrades, 23 achievements, daily lucky wheel, daily challenge (x3 coins),
-star ratings, level select per mode, chiptune music, sound/music/vibration settings, first-launch intro.
+Extras: coins, 12 skins, 3 upgrades, 25 achievements, daily lucky wheel, daily challenge (x3 coins),
+reward chest every 5 wins, hint button (free on levels 1-3), star ratings, level select per mode,
+Gate Rush gap walls + recruits, Color Sort mystery layers, a kitten to rescue in Power Tower,
+chiptune music, sound/music/vibration settings, first-launch intro.
 
 ## Play it
 
@@ -50,5 +54,7 @@ with the same key.
 - `src/tower-gen.js` / `tower.js` - Power Tower generator + optimal solver, scene
 - `src/doodle-sim.js` / `doodle-levels.js` / `doodle.js` - bees with flow-field pathfinding, levels, scene
 - `src/sort-gen.js` / `sort.js`, `src/jam-gen.js` / `jam.js` - generators with solvers, scenes
+- `src/merge-sim.js` / `merge.js` - unit stats, auto-battle and self-balancing generator, scene
+- `src/hole-gen.js` / `hole.js` - Hungry Hole generator and scene
 - `desktop/main.js` - Electron window; `android/` - WebView wrapper app
 - `tests/` - headless checks (`pin-ascii.js` draws a pin level as ASCII for debugging)
