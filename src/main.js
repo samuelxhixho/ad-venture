@@ -205,9 +205,9 @@ const AD_TAGLINES = [
 
 // ---------- home ----------
 const MODES = [
-  { id: 'pin', name: 'PIN RESCUE', desc: 'Pull the right pins. Get the gold.', color: '#f59e0b', dark: '#b45309' },
-  { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow your army.', color: '#3b82f6', dark: '#1d4ed8' },
-  { id: 'tower', name: 'POWER TOWER', desc: 'Eat smaller foes. Get stronger.', color: '#ef4444', dark: '#b91c1c' },
+  { id: 'pin', name: 'PIN RESCUE', desc: 'Pull pins. Grab the gold.', color: '#f59e0b', dark: '#b45309' },
+  { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow an army.', color: '#3b82f6', dark: '#1d4ed8' },
+  { id: 'tower', name: 'POWER TOWER', desc: 'Beat smaller. Get bigger.', color: '#ef4444', dark: '#b91c1c' },
 ];
 
 const Home = {
@@ -617,5 +617,22 @@ const Result = {
     if (k === 'Enter' || k === ' ') Game.go(this.o.scene, Save.data.level[this.o.mode]);
   },
 };
+
+// Android Back button / Escape: close popup, else go home, else exit the app.
+window.androidBack = () => {
+  if (Game.overlay) {
+    if (Game.overlay === Result) Game.go(Home);
+    else Game.overlay = null;
+    return 'ok';
+  }
+  if (Game.scene !== Home) { Game.go(Home); return 'ok'; }
+  return 'exit';
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (!Sfx.ctx) return;
+  if (document.hidden) Sfx.ctx.suspend();
+  else Sfx.ctx.resume();
+});
 
 window.addEventListener('load', () => Game.init());

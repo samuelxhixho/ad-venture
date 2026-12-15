@@ -1,0 +1,17 @@
+{
+  "name": "ad-venture",
+  "productName": "AD-VENTURE",
+  "version": "1.0.0",
+  "description": "The games from the ads. Actually playable.",
+  "main": "desktop/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/pin-levels.test.js && node tests/runner-gen.test.js && node tests/tower-gen.test.js",
+    "build:win": "electron-packager . AD-VENTURE --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --ignore=^/dist --ignore=^/android --ignore=^/tests --ignore=^/tools --asar"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1"
+  }
+}
