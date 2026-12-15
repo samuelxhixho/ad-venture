@@ -46,6 +46,7 @@ const RunnerScene = (() => {
       this.endT = 0;
       this.result = null;
       this.shownResult = false;
+      this.stairsN = 0;
       this.reason = '';
       Hud.makeBarButtons(this);
       this.decor = [];
@@ -123,10 +124,19 @@ const RunnerScene = (() => {
       else if (this.phase === 'boss') this.updateBoss(dt);
       else if (this.phase === 'stairs') this.updateStairs(dt);
 
-      // unit formation easing
+      // unit formation easing; squeeze sideways before a gap wall
       const k = Math.min(1, dt * 8);
+      let squeeze = 1;
+      for (const it of this.items) {
+        if (it.type !== 'gapwall') continue;
+        const dz = it.z - this.z;
+        if (dz > -40 && dz < 220) {
+          const half = this.crowdSpread() * Math.sqrt(Math.max(1, this.units.length));
+          squeeze = Math.min(squeeze, U.clamp((it.gap / 2 - 16) / Math.max(1, half), 0.2, 1));
+        }
+      }
       for (const u of this.units) {
-        let tx = u.tx, tz = u.tz;
+        let tx = u.tx * squeeze, tz = u.tz * (squeeze < 1 ? 1 + (1 - squeeze) * 0.8 : 1);
         if (this.phase === 'battle' && this.battle) tz += 25; // lean forward into the fight
         u.ox += (tx - u.ox) * k;
         u.oz += (tz - u.oz) * k;
@@ -164,6 +174,9 @@ const RunnerScene = (() => {
         } else if (it.type === 'saw') {
           this.sawHits(it, dt);
           if (this.z > it.z + 120) it.done = true;
+        } else if (it.type === 'gapwall') {
+          this.wallHits(it);
+          if (this.z > it.z + 120) it.done = true;
         }
       }
       if (this.z >= this.boss.z - 120 - this.crowdRadius() * 0.6) {
@@ -195,6 +208,27 @@ const RunnerScene = (() => {
         this.N = Math.max(0, this.N - Math.max(killed, Math.round(killed * per)));
         this.syncUnits();
         if (this.N <= 0) this.lose('Sliced by the saw!');
+      }
+    },
+
+    wallHits(it) {
+      const per = this.N / Math.max(1, this.units.length);
+      let killed = 0;
+      for (let i = this.units.length - 1; i >= 0; i--) {
+        const u = this.units[i];
+        const wz = this.z + u.oz, wx = this.x + u.ox;
+        if (Math.abs(wz - it.z) < 10 && Math.abs(wx - it.gx) > it.gap / 2 - 6) {
+          killed++;
+          const p = this.proj(wx, wz, 0);
+          if (p) D.burst(this.fx, p.x, p.y - 10 * p.s, Save.skin().body, 5, 180, 4);
+          this.units.splice(i, 1);
+        }
+      }
+      if (killed) {
+        Sfx.thud();
+        this.N = Math.max(0, this.N - Math.max(killed, Math.round(killed * per)));
+        this.syncUnits();
+        if (this.N <= 0) this.lose('Splat! Aim for the gap.');
       }
     },
 
@@ -335,6 +369,7 @@ const RunnerScene = (() => {
         if (it.z < this.z - 30 && it.type !== 'squad') continue; // passed: don't block the camera
         if (it.type === 'gates') list.push({ z: it.z, f: () => this.drawGates(ctx, it) });
         else if (it.type === 'saw') list.push({ z: it.z, f: () => this.drawSaw(ctx, it) });
+        else if (it.type === 'gapwall') list.push({ z: it.z, f: () => this.drawGapWall(ctx, it) });
         else if (it.type === 'squad') list.push({ z: it.z, f: () => this.drawSquad(ctx, it) });
       }
       for (let i = this.steps.length - 1; i >= 0; i--) list.push({ z: this.steps[i].z + 0.5, f: () => this.drawStep(ctx, this.steps[i], i) });
@@ -443,6 +478,32 @@ const RunnerScene = (() => {
         if (!(it.done && it.picked === side)) {
           D.text(ctx, RunnerGen.label(g), (pa.x + pb.x) / 2, pa.y - hgt * 0.55, Math.max(8, 52 * pa.s), '#fff', 'center', 'rgba(0,0,0,0.45)');
         }
+      }
+    },
+
+    drawGapWall(ctx, it) {
+      const h = 70;
+      const seg = (x1, x2) => {
+        const a = this.proj(x1, it.z), b = this.proj(x2, it.z);
+        if (!a) return;
+        const hh = h * a.s;
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(a.x, a.y - hh, b.x - a.x, hh);
+        ctx.fillStyle = '#92400e';
+        for (let k = 1; k < 4; k++) ctx.fillRect(a.x, a.y - hh * k / 4, b.x - a.x, 2 * a.s);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(a.x, a.y - hh, b.x - a.x, 5 * a.s);
+      };
+      seg(-ROAD - 14, it.gx - it.gap / 2);
+      seg(it.gx + it.gap / 2, ROAD + 14);
+      const p = this.proj(it.gx, it.z);
+      if (p) {
+        ctx.globalAlpha = 0.5 + Math.sin(this.t * 6) * 0.3;
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - 90 * p.s); ctx.lineTo(p.x - 14 * p.s, p.y - 110 * p.s); ctx.lineTo(p.x + 14 * p.s, p.y - 110 * p.s);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
     },
 

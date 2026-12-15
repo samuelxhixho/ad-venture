@@ -8,7 +8,7 @@ function play(L, start, pick) {
       const a = G.apply(it.left, n), b = G.apply(it.right, n);
       n = pick === 'best' ? Math.max(a, b) : pick === 'worst' ? Math.min(a, b) : (Math.random() < 0.5 ? a : b);
     } else if (it.type === 'squad') n -= it.n;
-    else n = Math.floor(n * 0.88);
+    else n = Math.floor(n * (it.type === 'gapwall' ? 0.85 : 0.88));
     if (n <= 0) return 0;
   }
   return n - L.bossHp;

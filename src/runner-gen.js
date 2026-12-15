@@ -91,6 +91,12 @@
         const n = Math.max(1, Math.floor(best * (0.3 + r() * 0.25) * diff));
         items.push({ type, z, n });
         best -= n;
+      } else if (level >= 5 && r() < 0.5) {
+        // wall with a gap: runners that don't fit through are lost
+        const gap = 110 + Math.floor(r() * 50);
+        const gx = Math.round((r() * 2 - 1) * (160 - gap / 2 - 10));
+        items.push({ type: 'gapwall', z, gx, gap });
+        best = Math.floor(best * 0.85);
       } else {
         items.push({ type, z, amp: 70 + r() * 50, speed: 1.6 + r() * 1.2 + level * 0.04, phase: r() * 6.28 });
         best = Math.floor(best * 0.88);
