@@ -769,8 +769,9 @@ const Settings = {
       { key: 'sound', label: 'Sound effects' },
       { key: 'music', label: 'Music' },
       { key: 'vibrate', label: 'Vibration' },
+      { key: 'symbols', label: 'Color symbols', def: false },
     ];
-    this.rows.forEach((r, i) => { r.y = 300 + i * 90; });
+    this.rows.forEach((r, i) => { r.y = 290 + i * 76; });
     this.reset = { x: W / 2 - 140, y: 590, w: 280, h: 64, label: 'RESET PROGRESS', size: 22, color: '#e11d48', dark: '#9f1239' };
     this.close = { x: W / 2 - 110, y: 760, w: 220, h: 72, label: 'CLOSE', size: 30 };
   },
@@ -782,7 +783,7 @@ const Settings = {
     ctx.fill();
     D.text(ctx, 'SETTINGS', W / 2, 225, 42, '#ffd23f');
     for (const r of this.rows) {
-      const on = Save.data[r.key] !== false;
+      const on = r.def === false ? !!Save.data[r.key] : Save.data[r.key] !== false;
       D.text(ctx, r.label, 80, r.y, 26, '#fff', 'left');
       const sx = W - 170, sy = r.y - 22;
       D.rr(ctx, sx, sy, 92, 44, 22);
@@ -806,7 +807,7 @@ const Settings = {
   up(x, y) {
     for (const r of this.rows) {
       if (D.hit(r.hit, x, y)) {
-        Save.data[r.key] = Save.data[r.key] === false;
+        Save.data[r.key] = r.def === false ? !Save.data[r.key] : Save.data[r.key] === false;
         Save.save();
         Music.applyVolume();
         Sfx.click();

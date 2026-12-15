@@ -192,6 +192,7 @@ const SortScene = (() => {
         ctx.fillStyle = hid ? '#334155' : COLORS[t[k]];
         ctx.fillRect(-TW / 2, ly, TW, UNIT + 1);
         if (hid) D.text(ctx, '?', 0, ly + UNIT / 2 + 1, 26, '#94a3b8', 'center', null);
+        else if (Save.data.symbols) D.text(ctx, '●▲■◆★♥✚▼☾✿'[t[k]], 0, ly + UNIT / 2 + 1, 20, 'rgba(255,255,255,0.85)', 'center', 'rgba(0,0,0,0.35)');
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(-TW / 2, ly, TW, 6);
       }
