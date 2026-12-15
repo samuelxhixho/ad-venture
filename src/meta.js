@@ -258,3 +258,100 @@ const Wheel = {
     if (!this.spinning && D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
   },
 };
+
+// ---------- reward chest: fills up with wins, opens for coins or a skin ----------
+const CHEST_WINS = 5;
+const Chest = {
+  enter(back) {
+    this.back = back || null; // overlay to return to (not re-entered)
+    this.t = 0;
+    this.opened = false;
+    this.taps = 0;
+    this.prize = null;
+    this.fx = [];
+    this.ok = { x: W / 2 - 110, y: 780, w: 220, h: 72, label: 'COLLECT', size: 30 };
+  },
+  roll() {
+    const locked = SKINS.filter(s => !Save.data.skins.includes(s.id));
+    if (locked.length && Math.random() < 0.3) {
+      const s = locked[Math.floor(Math.random() * locked.length)];
+      Save.data.skins.push(s.id);
+      return { skin: s };
+    }
+    const coins = 100 + Math.floor(Math.random() * 7) * 50;
+    Save.data.coins += coins;
+    Meta.event('earn', { amount: coins });
+    return { coins };
+  },
+  update(dt) {
+    this.t += dt;
+    D.updFx(this.fx, dt);
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.9)';
+    ctx.fillRect(0, 0, W, H);
+    D.text(ctx, this.opened ? 'CHEST OPENED!' : 'REWARD CHEST', W / 2, 220, 44, '#ffd23f');
+    const cx = W / 2, cy = 480;
+    const shake = this.opened ? 0 : Math.sin(this.t * 30) * this.taps * 2;
+    ctx.save();
+    ctx.translate(cx + shake, cy);
+    // glow
+    const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 200);
+    g.addColorStop(0, this.opened ? 'rgba(255,210,63,0.6)' : 'rgba(255,210,63,0.2)');
+    g.addColorStop(1, 'rgba(255,210,63,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-200, -200, 400, 400);
+    // box
+    ctx.fillStyle = '#92400e';
+    D.rr(ctx, -90, -20, 180, 110, 14); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-90, 20, 180, 14);
+    ctx.fillRect(-12, -20, 24, 110);
+    // lid
+    ctx.save();
+    if (this.opened) { ctx.translate(-70, -30); ctx.rotate(-0.45); }
+    ctx.fillStyle = '#b45309';
+    D.rr(ctx, -96, -70, 192, 56, 18); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-12, -70, 24, 56);
+    ctx.restore();
+    ctx.restore();
+    if (this.opened) {
+      const p = this.prize;
+      if (p.skin) {
+        D.hero(ctx, cx, 360, 1.4, p.skin, { happy: true, cheer: Math.sin(this.t * 8) > 0 });
+        D.text(ctx, 'New skin: ' + p.skin.name + '!', W / 2, 640, 32, '#fff');
+      } else {
+        D.coin(ctx, cx - 60, 320, 30);
+        D.text(ctx, '+' + p.coins, cx - 20, 322, 48, '#ffd23f', 'left');
+        D.text(ctx, 'coins!', W / 2, 640, 32, '#fff');
+      }
+      D.button(ctx, this.ok, this.t);
+    } else {
+      D.text(ctx, 'Tap to open! (' + (3 - this.taps) + ')', W / 2, 660, 28, '#fff');
+    }
+    D.drawFx(ctx, this.fx);
+  },
+  down(x, y) {
+    if (!this.opened) {
+      this.taps++;
+      Sfx.thud();
+      D.burst(this.fx, W / 2, 480, '#facc15', 6, 200, 4);
+      if (this.taps >= 3) {
+        this.opened = true;
+        this.prize = this.roll();
+        Save.data.chest = 0;
+        Save.save();
+        Sfx.win();
+        Game.shake(8, 0.3);
+        D.burst(this.fx, W / 2, 440, '#ffd23f', 40, 450, 6);
+      }
+      return;
+    }
+    if (D.hit(this.ok, x, y)) {
+      Sfx.click();
+      Meta.check();
+      Game.overlay = this.back;
+    }
+  },
+};

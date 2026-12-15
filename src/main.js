@@ -954,6 +954,8 @@ const Result = {
       if (o.power) Meta.event('power', { n: o.power });
       Meta.event('earn', { amount: o.reward });
       Meta.event('win', { mode: o.mode, stars: o.stars });
+      Save.data.chest = Math.min(CHEST_WINS, (Save.data.chest || 0) + 1);
+      Save.save();
       Sfx.win();
       this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: o.daily ? 'AWESOME' : 'NEXT LEVEL', size: 34, pulse: true };
       this.alt = { x: W / 2 - 100, y: by + 112, w: 200, h: 62, label: 'HOME', size: 24, color: '#6366f1', dark: '#4338ca' };
@@ -1034,6 +1036,26 @@ const Result = {
       }
       D.coin(ctx, W / 2 - 70, 540, 26);
       D.text(ctx, '+' + Math.floor(this.shown), W / 2 - 34, 542, 48, '#ffd23f', 'left');
+      // chest progress
+      const ch = Save.data.chest || 0;
+      this.chestBtn = ch >= CHEST_WINS ? { x: W - 150, y: 470, w: 104, h: 104 } : null;
+      if (this.chestBtn) {
+        const k = 1 + Math.sin(this.t * 6) * 0.08;
+        ctx.save();
+        ctx.translate(W - 98, 520);
+        ctx.scale(k, k);
+        ctx.fillStyle = '#92400e'; D.rr(ctx, -34, -14, 68, 42, 8); ctx.fill();
+        ctx.fillStyle = '#b45309'; D.rr(ctx, -36, -32, 72, 22, 9); ctx.fill();
+        ctx.fillStyle = '#facc15'; ctx.fillRect(-5, -32, 10, 60);
+        ctx.restore();
+        D.text(ctx, 'OPEN!', W - 98, 572, 20, '#ffd23f');
+      } else {
+        for (let i = 0; i < CHEST_WINS; i++) {
+          ctx.fillStyle = i < ch ? '#facc15' : 'rgba(255,255,255,0.2)';
+          D.rr(ctx, W - 146 + i * 20, 548, 16, 10, 4); ctx.fill();
+        }
+        D.text(ctx, 'chest', W - 98, 530, 15, '#c7d2fe', 'center', null, 800);
+      }
       if (o.stats) {
         let y = 595;
         for (const [a, b] of o.stats) { D.text(ctx, `${a}: ${b}`, W / 2, y, 20, '#c7d2fe', 'center', null, 700); y += 24; }
@@ -1055,6 +1077,13 @@ const Result = {
     }
   },
   down(x, y) {
+    if (this.chestBtn && D.hit(this.chestBtn, x, y) && this.t > 0.4) {
+      Sfx.click();
+      const self = this;
+      Game.overlay = Chest;
+      Chest.enter(self);
+      return;
+    }
     for (const b of [this.main, this.skip, this.alt]) if (b && D.hit(b, x, y)) b.pressed = true;
   },
   up(x, y) {
