@@ -8,10 +8,10 @@ mechanics, with a shop, achievements, a daily wheel, a daily challenge and rewar
 
 | Mode | What you do | Levels |
 |---|---|---|
-| **PIN RESCUE** | Pull pins in the right order. Gold to the hero, lava away from him. Water + lava = stone, lava kills goblins. | 20 hand-made (then remixed/mirrored, stricter) |
+| **PIN RESCUE** | Pull pins in the right order. Gold to the hero, lava away from him. Water + lava = stone, lava kills goblins. | 30 hand-made (then remixed/mirrored, stricter) |
 | **GATE RUSH** | Drag to steer a crowd through math gates (+, -, x, ÷), dodge saws, squeeze through gap walls, beat red squads and a boss, climb the bonus stairs. | Endless, generated |
 | **POWER TOWER** | Tap rooms to fight what's inside. Only smaller numbers can be beaten. Potions (+/x) and traps (-/÷), boss on top. | Endless, generated + solver-checked |
-| **DOODLE SHIELD** | Draw one line; it freezes. Survive a bee swarm for 7 seconds. Bees path-find around walls. Less ink = more stars. | 20 hand-made (then harder remixes) |
+| **DOODLE SHIELD** | Draw one line; it freezes. Survive a bee swarm for 7 seconds. Bees path-find around walls. Less ink = more stars. | 30 hand-made (then harder remixes) |
 | **COLOR SORT** | Pour liquids until every tube is one color. Undo, extra tube. | Endless, generated + solver-checked |
 | **JAM BUSTER** | Tap cars to drive them out of a parking jam. Crash 3 times and you lose. | Endless, generated + solvability-checked |
 | **MERGE ARMY** | Buy swordsmen and archers, drag equal units together to merge (2.2x stronger), then watch the auto-battle. | Endless, balanced by simulating a simple player |
