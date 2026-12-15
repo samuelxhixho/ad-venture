@@ -31,7 +31,7 @@ const Game = {
       if (this.overlay && this.overlay.key) this.overlay.key(e.key);
       else if (this.scene && this.scene.key) this.scene.key(e.key);
     });
-    this.go(Home);
+    this.go(Save.data.seenIntro ? Home : Intro);
     let last = performance.now();
     const loop = now => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -62,6 +62,7 @@ const Game = {
 
   go(scene, arg) {
     this.overlay = null;
+    if (scene === Home || scene === ModeHub || scene === Shop) this.daily = null;
     this.scene = scene;
     this.fade = 1;
     Music.play(scene.music || 'play');
@@ -234,6 +235,7 @@ const Home = {
     this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
     this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
     this.wheelBtn = { x: 14, y: 16, w: 56, h: 56 };
+    this.dailyBtn = { x: 150, y: 20, w: 150, h: 48 };
     this.trophyBtn = { x: 80, y: 16, w: 56, h: 56 };
     this.helpBtn = { x: 285, y: 852, w: 140, h: 70, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
     this.pressed = null;
@@ -298,6 +300,15 @@ const Home = {
       ctx.fillStyle = '#ff2d55'; ctx.fill();
       D.text(ctx, 'FREE', cx, cy + 29, 13, '#fff', 'center', null);
     }
+    // daily
+    const db = this.dailyBtn, done = Save.data.dailyDone === Meta.today();
+    D.rr(ctx, db.x, db.y + 4, db.w, db.h, 24);
+    ctx.fillStyle = done ? '#334155' : '#9f1239';
+    ctx.fill();
+    D.rr(ctx, db.x, db.y, db.w, db.h, 24);
+    ctx.fillStyle = done ? '#475569' : '#e11d48';
+    ctx.fill();
+    D.text(ctx, done ? 'DAILY ✓' : 'DAILY x3', db.x + db.w / 2, db.y + db.h / 2 + 1, 20, '#fff');
     // trophy
     const tx = tr.x + tr.w / 2, ty = tr.y + tr.h / 2;
     ctx.beginPath(); ctx.arc(tx, ty, 27, 0, 7); ctx.fillStyle = '#5b4bb7'; ctx.fill();
@@ -436,6 +447,7 @@ const Home = {
     if (help && D.hit(this.helpBtn, x, y)) { Sfx.click(); Game.show(Help); return; }
     if (D.hit(this.soundBtn, x, y)) { Sfx.click(); Game.show(Settings); }
     if (D.hit(this.wheelBtn, x, y)) { Sfx.click(); Game.show(Wheel); }
+    if (D.hit(this.dailyBtn, x, y)) { Sfx.click(); Game.show(Daily); }
     if (D.hit(this.trophyBtn, x, y)) { Sfx.click(); Game.show(Trophies); }
   },
 };
@@ -527,6 +539,103 @@ const ModeHub = {
     this.pressed = null;
   },
   key(k) { if (k === 'Escape') Game.go(Home); },
+};
+
+// ---------- daily challenge ----------
+const Daily = {
+  pick() {
+    const d = new Date();
+    const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    const r = U.rng(day * 2654435761);
+    const mode = MODES[day % MODES.length].id;
+    let level;
+    if (mode === 'pin') level = 1 + Math.floor(r() * PinLevels.count * 2);
+    else if (mode === 'doodle') level = 1 + Math.floor(r() * DoodleLevels.count * 2);
+    else level = 6 + Math.floor(r() * 20);
+    return { mode, level };
+  },
+  enter() {
+    this.c = this.pick();
+    this.m = MODES.find(x => x.id === this.c.mode);
+    this.play = { x: W / 2 - 140, y: 640, w: 280, h: 84, label: 'PLAY', size: 36, pulse: true, color: this.m.color, dark: this.m.dark };
+    this.close = { x: W / 2 - 90, y: 750, w: 180, h: 56, label: 'CLOSE', size: 22, color: '#6366f1', dark: '#4338ca' };
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.88)';
+    ctx.fillRect(0, 0, W, H);
+    D.rr(ctx, 40, 200, W - 80, 640, 28);
+    ctx.fillStyle = '#2d1b69';
+    ctx.fill();
+    D.text(ctx, 'DAILY CHALLENGE', W / 2, 260, 38, '#ffd23f');
+    const d = new Date();
+    D.text(ctx, d.toDateString(), W / 2, 300, 20, '#c4b5fd', 'center', null, 800);
+    D.rr(ctx, 80, 340, W - 160, 200, 24);
+    ctx.fillStyle = this.m.color;
+    ctx.fill();
+    D.text(ctx, this.m.name, W / 2, 395, 36, '#fff');
+    D.text(ctx, 'Level ' + this.c.level, W / 2, 445, 30, '#fff');
+    D.text(ctx, 'Does not change your progress', W / 2, 500, 17, '#fff', 'center', null, 700);
+    const done = Save.data.dailyDone === Meta.today();
+    D.text(ctx, done ? 'Done today! Come back tomorrow.' : 'Win it for TRIPLE coins!', W / 2, 590, 24, done ? '#7cf0a0' : '#ffd23f');
+    this.play.label = done ? 'PLAY AGAIN' : 'PLAY';
+    D.button(ctx, this.play, Game.t);
+    D.button(ctx, this.close, Game.t);
+  },
+  down(x, y) {
+    if (D.hit(this.play, x, y)) {
+      Sfx.click();
+      const scene = MODE_SCENES()[this.c.mode];
+      Game.go(scene, this.c.level);
+      Game.daily = { mode: this.c.mode, level: this.c.level };
+    } else if (D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
+  },
+};
+
+// ---------- first-launch intro (an "ad" for the game, played straight) ----------
+const Intro = {
+  music: 'menu',
+  enter() { this.t = 0; },
+  update(dt) { this.t += dt; },
+  draw(ctx) {
+    const t = this.t;
+    D.bg(ctx, '#1e1b4b', '#0b0820');
+    const lines = [
+      [0.3, 'You saw the ad.', '#fff'],
+      [1.4, 'You downloaded the game.', '#fff'],
+      [2.5, 'It was a DIFFERENT game.', '#ff6b6b'],
+      [4.0, 'Not this time.', '#7cf0a0'],
+    ];
+    lines.forEach(([at, str, col], i) => {
+      if (t < at) return;
+      const k = U.ease(Math.min(1, (t - at) * 3));
+      ctx.globalAlpha = k;
+      D.text(ctx, str, W / 2, 260 + i * 70 + (1 - k) * 20, i === 3 ? 44 : 32, col);
+      ctx.globalAlpha = 1;
+    });
+    if (t > 2.5 && t < 4) {
+      // "fake ad" phone with an X that is impossible to hit
+      ctx.save();
+      ctx.translate(W / 2, 640);
+      ctx.rotate(Math.sin(t * 20) * 0.04);
+      D.rr(ctx, -90, -120, 180, 240, 20);
+      ctx.fillStyle = '#334155'; ctx.fill();
+      D.text(ctx, 'FAKE AD', 0, -20, 30, '#ff2d55');
+      D.text(ctx, '✕', 70, -100, 22, '#94a3b8', 'center', null);
+      ctx.restore();
+    }
+    if (t > 4.3) {
+      D.hero(ctx, W / 2, 720, 2, Save.skin(), { happy: true, cheer: Math.sin(t * 8) > 0, bob: -Math.abs(Math.sin(t * 8)) * 10 });
+      ctx.globalAlpha = 0.6 + Math.sin(t * 5) * 0.4;
+      D.text(ctx, 'tap to start', W / 2, 860, 26, '#ffd23f');
+      ctx.globalAlpha = 1;
+    }
+  },
+  up() {
+    if (this.t < 1) return;
+    Save.data.seenIntro = true;
+    Save.save();
+    Game.go(Home);
+  },
 };
 
 // ---------- settings ----------
@@ -767,16 +876,26 @@ const Result = {
     this.shown = 0;
     this.fx = [];
     const by = 640;
+    const dl = Game.daily;
+    o.daily = !!(dl && dl.mode === o.mode && dl.level === o.level);
+    if (o.win && o.daily && Save.data.dailyDone !== Meta.today()) {
+      o.reward *= 3;
+      o.title = 'DAILY DONE!';
+      Save.data.dailyDone = Meta.today();
+      Meta.toast('📅 Daily challenge!', 'Triple coins');
+    }
     if (o.win) {
-      Save.data.best[o.mode] = Math.max(Save.data.best[o.mode] || 0, o.level);
-      Save.data.level[o.mode] = Math.max(Save.data.level[o.mode] || 1, o.level + 1);
+      if (!o.daily) {
+        Save.data.best[o.mode] = Math.max(Save.data.best[o.mode] || 0, o.level);
+        Save.data.level[o.mode] = Math.max(Save.data.level[o.mode] || 1, o.level + 1);
+      }
       Save.addCoins(o.reward);
       if (o.army) Meta.event('army', { n: o.army });
       if (o.power) Meta.event('power', { n: o.power });
       Meta.event('earn', { amount: o.reward });
       Meta.event('win', { mode: o.mode, stars: o.stars });
       Sfx.win();
-      this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: 'NEXT LEVEL', size: 34, pulse: true };
+      this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: o.daily ? 'AWESOME' : 'NEXT LEVEL', size: 34, pulse: true };
       this.alt = { x: W / 2 - 100, y: by + 112, w: 200, h: 62, label: 'HOME', size: 24, color: '#6366f1', dark: '#4338ca' };
       for (let i = 0; i < 40; i++) {
         const cols = ['#ffd23f', '#ff2d55', '#34c759', '#3b82f6', '#a855f7'];
@@ -866,10 +985,11 @@ const Result = {
     const go = b => b && b.pressed && D.hit(b, x, y);
     if (go(this.main)) {
       Sfx.click();
-      Game.go(o.scene, o.win ? o.level + 1 : o.level);
+      if (o.win && o.daily) Game.go(Home);
+      else Game.go(o.scene, o.win ? o.level + 1 : o.level);
     } else if (go(this.skip) && !this.skip.disabled) {
       Save.data.coins -= this.skipCost;
-      Save.data.level[o.mode] = o.level + 1;
+      if (!o.daily) Save.data.level[o.mode] = Math.max(Save.data.level[o.mode] || 1, o.level + 1);
       Save.save();
       Sfx.click();
       Game.go(o.scene, o.level + 1);
