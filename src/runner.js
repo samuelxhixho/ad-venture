@@ -700,10 +700,11 @@ const RunnerScene = (() => {
       if (this.phase === 'intro' && (k.startsWith('Arrow') || k === ' ')) this.phase = 'run';
       if (k === 'r' || k === 'R') Game.go(RunnerScene, this.levelNo);
       if (k === 'Escape') Game.go(ModeHub, 'runner');
-      this.keys[k] = true;
+      this.keys[k.length === 1 ? k.toLowerCase() : k] = true;
       if (!this._ku) {
-        this._ku = e => { this.keys[e.key] = false; };
+        this._ku = e => { const kk = e.key.length === 1 ? e.key.toLowerCase() : e.key; this.keys[kk] = false; };
         window.addEventListener('keyup', this._ku);
+        window.addEventListener('blur', () => { this.keys = {}; });
       }
     },
   };

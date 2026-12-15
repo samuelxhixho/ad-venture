@@ -17,6 +17,9 @@ const Game = {
     const c = this.canvas;
     const pos = e => [(e.clientX - this.offX) / this.scale, (e.clientY - this.offY) / this.scale];
     c.addEventListener('pointerdown', e => {
+      if (this.activePointer !== null && this.activePointer !== undefined && this.activePointer !== e.pointerId) return;
+      this.activePointer = e.pointerId;
+      this.swallowUp = false;
       Sfx.init();
       if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
       if (Music.want && Music.song !== Music.want) Music.play(Music.want);
@@ -24,12 +27,27 @@ const Game = {
       const [x, y] = pos(e);
       this.dispatch('down', x, y);
     });
-    c.addEventListener('pointermove', e => { const [x, y] = pos(e); this.dispatch('move', x, y); });
-    c.addEventListener('pointerup', e => { const [x, y] = pos(e); this.dispatch('up', x, y); });
-    c.addEventListener('pointercancel', e => { const [x, y] = pos(e); this.dispatch('up', x, y); });
+    const release = e => {
+      if (e.pointerId !== this.activePointer) return;
+      this.activePointer = null;
+      const [x, y] = pos(e);
+      // a tap that changed screen must not also press something on the new screen
+      if (this.swallowUp) { this.swallowUp = false; return; }
+      this.dispatch('up', x, y);
+    };
+    c.addEventListener('pointermove', e => {
+      if (e.pointerId !== this.activePointer || this.swallowUp) return;
+      const [x, y] = pos(e);
+      this.dispatch('move', x, y);
+    });
+    c.addEventListener('pointerup', release);
+    c.addEventListener('pointercancel', release);
+    window.addEventListener('blur', () => { this.activePointer = null; });
     window.addEventListener('keydown', e => {
-      if (this.overlay && this.overlay.key) this.overlay.key(e.key);
-      else if (this.scene && this.scene.key) this.scene.key(e.key);
+      if (this.overlay) {
+        if (this.overlay.key) this.overlay.key(e.key);
+        else if (e.key === 'Escape') window.androidBack();
+      } else if (this.scene && this.scene.key) this.scene.key(e.key);
     });
     this.go(Save.data.seenIntro ? Home : Intro);
     let last = performance.now();
@@ -61,6 +79,8 @@ const Game = {
   },
 
   go(scene, arg) {
+    if (this.activePointer !== null && this.activePointer !== undefined) this.swallowUp = true;
+    if (this.daily && !(MODE_SCENES()[this.daily.mode] === scene && this.daily.level === arg)) this.daily = null;
     this.overlay = null;
     if (scene === Home || scene === ModeHub || scene === Shop) this.daily = null;
     this.scene = scene;
@@ -70,6 +90,7 @@ const Game = {
   },
 
   show(overlay, arg) {
+    if (this.activePointer !== null && this.activePointer !== undefined) this.swallowUp = true;
     this.overlay = overlay;
     if (overlay.enter) overlay.enter(arg);
   },
@@ -82,6 +103,7 @@ const Game = {
   frame(dt) {
     this.t += dt;
     if (this.scene && this.scene.update) this.scene.update(dt, !!this.overlay);
+    if (this.scene && this.scene.hintT > 0) this.scene.hintT -= dt;
     if (this.overlay && this.overlay.update) this.overlay.update(dt);
     Meta.update(dt);
     const ctx = this.ctx;
@@ -219,7 +241,6 @@ const Hud = {
       Hud.iconBtn(ctx, scene.hintBtn, 'bulb');
       D.text(ctx, Hud.hintCost(scene) ? String(Hud.hintCost(scene)) : 'FREE', scene.hintBtn.x + 25, scene.hintBtn.y + 54, 12, '#ffd23f', 'center', '#1b1440');
       tx = 204;
-      if (scene.hintT > 0) scene.hintT -= 1 / 60;
     }
     D.text(ctx, title, tx, 40, 24, '#fff', 'left');
     Hud.coins(ctx, W - 16, 40);
@@ -237,9 +258,10 @@ const Hud = {
   tryHint(scene, x, y) {
     if (!scene.hint || !D.hit(scene.hintBtn, x, y)) return false;
     const cost = Hud.hintCost(scene);
+    if (scene.hintT > 0 && scene.hintData) return true; // already showing: don't charge again
+    if (Save.data.coins < cost) { Sfx.hurt(); Meta.toast('Not enough coins', 'Hints cost ' + cost); return true; }
     const data = scene.hint();
     if (data == null) { Sfx.gate(false); Meta.toast('No hint here', 'Try restarting the level'); return true; }
-    if (Save.data.coins < cost) { Sfx.hurt(); Meta.toast('Not enough coins', 'Hints cost ' + cost); return true; }
     Save.data.coins -= cost;
     Save.save();
     scene.hintData = data;
@@ -614,13 +636,15 @@ const ModeHub = {
     return 0;
   },
   down(x, y) {
+    if (D.hit(this.back, x, y)) this.back.pressed = true;
     if (D.hit(this.play, x, y)) this.play.pressed = true;
     const n = this.cellAt(x, y);
     if (n && n <= (Save.data.level[this.mode] || 1)) this.pressed = n;
   },
   up(x, y) {
     const scene = MODE_SCENES()[this.mode];
-    if (D.hit(this.back, x, y)) { Sfx.click(); Game.go(Home); return; }
+    if (this.back.pressed && D.hit(this.back, x, y)) { this.back.pressed = false; Sfx.click(); Game.go(Home); return; }
+    this.back.pressed = false;
     if (this.play.pressed && D.hit(this.play, x, y)) { Sfx.click(); Game.go(scene, Save.data.level[this.mode] || 1); return; }
     this.play.pressed = false;
     if (!this.prev.hidden && D.hit(this.prev, x, y)) { this.page--; Sfx.click(); }
@@ -970,6 +994,7 @@ const Result = {
     this.shown = 0;
     this.fx = [];
     this.skip = null;
+    this.chestBtn = null;
     this.flyers = [];
     const by = 640;
     const dl = Game.daily;
@@ -1005,7 +1030,7 @@ const Result = {
       const skipCost = 100 + o.level * 10;
       this.skipCost = skipCost;
       this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: 'TRY AGAIN', size: 34, pulse: true, color: '#f59e0b', dark: '#b45309' };
-      this.skip = { x: W / 2 - 150, y: by + 106, w: 300, h: 62, label: 'SKIP  ' + skipCost, size: 24, color: '#a855f7', dark: '#7e22ce', disabled: Save.data.coins < skipCost };
+      this.skip = o.daily ? null : { x: W / 2 - 150, y: by + 106, w: 300, h: 62, label: 'SKIP  ' + skipCost, size: 24, color: '#a855f7', dark: '#7e22ce', disabled: Save.data.coins < skipCost };
       this.alt = { x: W / 2 - 100, y: by + 186, w: 200, h: 56, label: 'HOME', size: 22, color: '#6366f1', dark: '#4338ca' };
     }
   },
@@ -1143,7 +1168,11 @@ const Result = {
     for (const b of [this.main, this.skip, this.alt]) if (b) b.pressed = false;
   },
   key(k) {
-    if (k === 'Enter' || k === ' ') Game.go(this.o.scene, this.o.win ? this.o.level + 1 : this.o.level);
+    const o = this.o;
+    if (k === 'Enter' || k === ' ') {
+      if (o.win && o.daily) Game.go(Home);
+      else Game.go(o.scene, o.win ? o.level + 1 : o.level);
+    } else if (k === 'Escape') Game.go(Home);
   },
 };
 
@@ -1151,7 +1180,10 @@ const Result = {
 window.androidBack = () => {
   if (Game.overlay) {
     if (Game.overlay === Result) Game.go(Home);
-    else Game.overlay = null;
+    else if (Game.overlay === Chest && Chest.back) {
+      if (!Chest.opened) Game.overlay = Chest.back; // unopened chest stays for later
+      else Game.overlay = Chest.back;
+    } else Game.overlay = null;
     return 'ok';
   }
   if (Game.scene !== Home) {

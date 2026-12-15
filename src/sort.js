@@ -267,6 +267,7 @@ const SortScene = (() => {
           const h = this.history.pop();
           this.tubes = h.tubes;
           this.hidden = h.hidden;
+          this.moves = h.moves;
           this.capped = new Set(this.tubes.map((t, i) => (this.isDone(t) ? i : -1)).filter(i => i >= 0));
           this.sel = -1;
           Sfx.click();
@@ -280,7 +281,7 @@ const SortScene = (() => {
           this.extraUsed = true;
           this.tubes.push([]);
           this.hidden.push([]);
-          this.history = this.history.map(h => ({ tubes: h.tubes.concat([[]]), hidden: h.hidden.concat([[]]) }));
+          this.history = this.history.map(h => ({ tubes: h.tubes.concat([[]]), hidden: h.hidden.concat([[]]), moves: h.moves }));
           this.layout();
           Sfx.power();
         } else Sfx.hurt();
@@ -294,7 +295,7 @@ const SortScene = (() => {
       }
       if (i === this.sel) { this.sel = -1; return; }
       if (SortGen.canPour(this.tubes, this.sel, i, this.cap)) {
-        this.history.push({ tubes: this.tubes.map(t => t.slice()), hidden: this.hidden.map(h => h.slice()) });
+        this.history.push({ tubes: this.tubes.map(t => t.slice()), hidden: this.hidden.map(h => h.slice()), moves: this.moves });
         if (this.history.length > 50) this.history.shift();
         this.anim = { a: this.sel, b: i, t: 0, applied: false };
         this.moves++;
