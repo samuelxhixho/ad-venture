@@ -356,3 +356,50 @@ const Chest = {
     }
   },
 };
+
+// ---------- the only "ad" in the game: an ad for the game itself, skippable at once ----------
+const FakeAd = {
+  enter(o) {
+    this.then = o && o.then;
+    this.t = 0;
+    this.mode = MODES[Math.floor(Math.random() * MODES.length)];
+    this.tag = AD_TAGLINES[Math.floor(Math.random() * AD_TAGLINES.length)];
+    this.skip = { x: W - 150, y: 150, w: 120, h: 50, label: 'SKIP ▶', size: 20, color: '#334155', dark: '#0f172a' };
+  },
+  update(dt) { this.t += dt; },
+  draw(ctx) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    D.text(ctx, 'ADVERTISEMENT', W / 2, 110, 18, '#94a3b8', 'center', null, 800);
+    // the "ad": a fake gameplay frame with a hand that is obviously about to fail
+    D.rr(ctx, 40, 220, W - 80, 520, 24);
+    ctx.fillStyle = this.mode.color;
+    ctx.fill();
+    Hud.adBanner(ctx, this.tag, 270, this.t);
+    ctx.save();
+    ctx.translate(W / 2, 500);
+    ctx.scale(1.6, 1.6);
+    Home.drawIcon.call({ t: this.t }, ctx, this.mode.id, 0, 0);
+    ctx.restore();
+    D.text(ctx, this.mode.name, W / 2, 680, 34, '#fff');
+    D.text(ctx, 'This is the only ad in this game.', W / 2, 790, 22, '#fff', 'center', null, 800);
+    D.text(ctx, "It's an ad for this game. You already have it.", W / 2, 822, 18, '#cbd5e1', 'center', null, 700);
+    D.text(ctx, 'Skip now, or wait 3s for +15 coins.', W / 2, 860, 18, '#ffd23f', 'center', null, 800);
+    const k = Math.min(1, this.t / 3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(40, 750, W - 80, 6);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(40, 750, (W - 80) * k, 6);
+    this.skip.label = this.t >= 3 ? 'CLAIM +15' : 'SKIP ▶';
+    this.skip.w = this.t >= 3 ? 150 : 120;
+    this.skip.x = W - 30 - this.skip.w;
+    D.button(ctx, this.skip, this.t);
+  },
+  down(x, y) {
+    if (!D.hit(this.skip, x, y)) return;
+    Sfx.click();
+    if (this.t >= 3) { Save.addCoins(15); Meta.event('earn', { amount: 15 }); Sfx.coin(); }
+    Game.overlay = null;
+    if (this.then) this.then();
+  },
+};

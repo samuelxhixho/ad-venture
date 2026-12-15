@@ -1154,7 +1154,10 @@ const Result = {
     if (go(this.main)) {
       Sfx.click();
       if (o.win && o.daily) Game.go(Home);
-      else Game.go(o.scene, o.win ? o.level + 1 : o.level);
+      else if (o.win && (Save.data.adCounter = (Save.data.adCounter || 0) + 1) % 7 === 0) {
+        Save.save();
+        Game.show(FakeAd, { then: () => Game.go(o.scene, o.level + 1) });
+      } else Game.go(o.scene, o.win ? o.level + 1 : o.level);
     } else if (go(this.skip) && !this.skip.disabled) {
       Save.data.coins -= this.skipCost;
       if (!o.daily) Save.data.level[o.mode] = Math.max(Save.data.level[o.mode] || 1, o.level + 1);
