@@ -208,11 +208,13 @@ const MODES = [
   { id: 'pin', name: 'PIN RESCUE', desc: 'Pull pins. Grab the gold.', color: '#f59e0b', dark: '#b45309' },
   { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow an army.', color: '#3b82f6', dark: '#1d4ed8' },
   { id: 'tower', name: 'POWER TOWER', desc: 'Beat smaller. Get bigger.', color: '#ef4444', dark: '#b91c1c' },
+  { id: 'doodle', name: 'DOODLE SHIELD', desc: 'Draw a wall. Stop the bees.', color: '#10b981', dark: '#047857' },
 ];
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene });
 
 const Home = {
   enter() {
-    this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 300 + i * 175, w: W - 60, h: 155 }));
+    this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 268 + i * 140, w: W - 60, h: 126 }));
     this.shopBtn = { x: 30, y: 838, w: 230, h: 76, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
     this.soundBtn = { x: W - 82, y: 846, w: 56, h: 56 };
     this.helpBtn = { x: 285, y: 838, w: 140, h: 76, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
@@ -238,8 +240,8 @@ const Home = {
     ctx.scale(s, s);
     D.text(ctx, 'AD-VENTURE', 0, 0, 72, '#ffd23f', 'center', '#3b0764');
     ctx.restore();
-    D.text(ctx, 'The games from the ads.', W / 2, 205, 24, '#fff');
-    D.text(ctx, 'Actually playable.', W / 2, 237, 24, '#7cf0a0');
+    D.text(ctx, 'The games from the ads.', W / 2, 200, 24, '#fff');
+    D.text(ctx, 'Actually playable.', W / 2, 230, 24, '#7cf0a0');
     // stamp
     ctx.save();
     ctx.translate(W - 82, 92);
@@ -270,19 +272,19 @@ const Home = {
     const y = c.y + pr;
     // icon area
     ctx.save();
-    D.rr(ctx, c.x + 14, y + 14, 130, c.h - 28, 18);
+    D.rr(ctx, c.x + 12, y + 10, 130, c.h - 20, 18);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
     ctx.clip();
     this.drawIcon(ctx, c.id, c.x + 79, y + c.h / 2);
     ctx.restore();
-    D.text(ctx, c.name, c.x + 165, y + 42, 34, '#fff', 'left');
-    D.text(ctx, c.desc, c.x + 165, y + 82, 18, '#fff', 'left', 'rgba(0,0,0,0.4)', 700);
+    D.text(ctx, c.name, c.x + 160, y + 32, c.name.length > 12 ? 27 : 31, '#fff', 'left');
+    D.text(ctx, c.desc, c.x + 160, y + 66, 17, '#fff', 'left', 'rgba(0,0,0,0.4)', 700);
     const lv = Save.data.level[c.id];
-    D.rr(ctx, c.x + 165, y + 104, 150, 36, 18);
+    D.rr(ctx, c.x + 160, y + 82, 140, 32, 16);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fill();
-    D.text(ctx, 'LEVEL ' + lv, c.x + 240, y + 123, 22, '#ffd23f');
+    D.text(ctx, 'LEVEL ' + lv, c.x + 230, y + 99, 20, '#ffd23f');
     // play triangle
     ctx.beginPath();
     const px = c.x + c.w - 50, py = y + c.h / 2;
@@ -325,6 +327,17 @@ const Home = {
         ctx.fillStyle = '#ffd7b0';
         ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
       }
+    } else if (id === 'doodle') {
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(x - 70, y - 60, 140, 120);
+      D.hero(ctx, x, y + 42, 0.55, Save.skin(), { scared: true });
+      ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(x, y + 42, 50, Math.PI, Math.PI + Math.min(Math.PI, (t % 3) * 1.6)); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const bx = x - 40 + Math.sin(t * 3 + i * 2) * 30 + i * 14, by = y - 35 + Math.cos(t * 4 + i) * 10;
+        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.ellipse(bx, by, 6, 4, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.fillRect(bx - 1, by - 4, 2, 8);
+      }
     } else {
       ctx.fillStyle = '#6b5b95';
       ctx.fillRect(x + 5, y - 55, 50, 110);
@@ -351,7 +364,7 @@ const Home = {
     this.shopBtn.pressed = this.helpBtn.pressed = false;
     if (p && D.hit(p, x, y)) {
       Sfx.click();
-      const scene = { pin: PinScene, runner: RunnerScene, tower: TowerScene }[p.id];
+      const scene = MODE_SCENES()[p.id];
       Game.go(scene, Save.data.level[p.id]);
       return;
     }
@@ -381,18 +394,19 @@ const Help = {
       ['PIN RESCUE', '#f59e0b', ['Tap pins to pull them out.', 'Gold to the hero = win. Lava = ouch.', 'Water + lava = stone. Lava kills goblins.']],
       ['GATE RUSH', '#3b82f6', ['Drag left/right to steer your crowd.', 'Pick the better math gate.', 'Beat red squads and the boss at the end.']],
       ['POWER TOWER', '#ef4444', ['Tap a room to fight what is inside.', 'You win if your power is BIGGER.', 'Take potions at the right moment!']],
+      ['DOODLE SHIELD', '#10b981', ['Draw ONE line. It turns to stone.', 'Bees attack for 7 seconds.', 'Less ink = more stars.']],
     ];
-    let y = 225;
+    let y = 215;
     for (const [title, col, lines] of rows) {
       D.text(ctx, title, 60, y, 28, col, 'left');
       y += 40;
       for (const l of lines) {
         D.text(ctx, '• ' + l, 66, y, 19, '#fff', 'left', null, 700);
-        y += 30;
+        y += 27;
       }
-      y += 28;
+      y += 16;
     }
-    D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 740, 19, '#7cf0a0', 'center', null, 700);
+    D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 765, 19, '#7cf0a0', 'center', null, 700);
     D.button(ctx, this.ok, Game.t);
   },
   down(x, y) { if (D.hit(this.ok, x, y)) this.ok.pressed = true; },
@@ -573,8 +587,18 @@ const Result = {
     ctx.fill();
     D.text(ctx, o.title || (o.win ? 'LEVEL CLEAR!' : 'FAILED!'), W / 2, 196, 50, '#fff');
     if (o.win) {
-      D.hero(ctx, W / 2, 420, 1.8, Save.skin(), { happy: true, cheer: Math.sin(this.t * 8) > 0, bob: -Math.abs(Math.sin(this.t * 8)) * 10 });
+      D.hero(ctx, W / 2, 430, o.stars ? 1.4 : 1.8, Save.skin(), { happy: true, cheer: Math.sin(this.t * 8) > 0, bob: -Math.abs(Math.sin(this.t * 8)) * 10 });
       D.text(ctx, `Level ${o.level} complete`, W / 2, 470, 26, '#fff');
+      if (o.stars) {
+        for (let i = 0; i < 3; i++) {
+          const on = i < o.stars;
+          const k = U.clamp((this.t - 0.3 - i * 0.25) * 4, 0, 1);
+          const sc = on ? 1 + (1 - k) * 1.5 : 1;
+          ctx.globalAlpha = on ? k : 1;
+          D.text(ctx, '★', W / 2 - 130 + i * 130, 295 - (i === 1 ? 18 : 0), 54 * sc, on ? '#facc15' : '#475569', 'center', '#1b1440');
+          ctx.globalAlpha = 1;
+        }
+      }
       D.coin(ctx, W / 2 - 70, 540, 26);
       D.text(ctx, '+' + Math.floor(this.shown), W / 2 - 34, 542, 48, '#ffd23f', 'left');
       if (o.stats) {
