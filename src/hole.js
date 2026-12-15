@@ -2,6 +2,7 @@
 'use strict';
 
 const HoleScene = {
+  bars: ['#86efac', '#4ade80'],
   enter(level) {
     this.levelNo = level || 1;
     this.L = HoleGen.generate(this.levelNo);

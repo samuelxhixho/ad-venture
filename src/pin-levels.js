@@ -249,6 +249,19 @@
       need: 0.5,
       win: [[3, 4, 1, 2, 0], [1, 2, 0, 3, 4]], lose: [[2], [3, 4, 0, 2]],
     },
+
+    // ---- levels 21-30 ----
+    {
+      name: 'Wet Sandwich',
+      hint: 'The layers fall in a certain order. So should your pins.',
+      walls: [...FRAME, [170, 140, 170, 610], [370, 140, 370, 610],
+        [170, 610, 222, 680], [370, 610, 318, 680], [222, 680, 222, 880], [318, 680, 318, 880]],
+      pins: [[170, 290, 528, 290], [370, 420, 12, 420], [170, 550, 528, 550]],
+      fills: [['water', 178, 220, 184, 56], ['gold', 178, 344, 184, 70], ['lava', 178, 490, 184, 56]],
+      hero: [270, FLOOR],
+      need: 0.4,
+      win: [[0, 1, 2]], lose: [[2], [1]],
+    },
   ];
 
   // Level n (1-based). After the hand-made set, levels repeat mirrored and stricter.

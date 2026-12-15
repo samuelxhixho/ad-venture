@@ -7,6 +7,7 @@ const SortScene = (() => {
   const TH = UNIT * 4 + NECK;
 
   return {
+    bars: ['#0f766e', '#042f2e'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = SortGen.generate(this.levelNo);

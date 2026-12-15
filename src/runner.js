@@ -14,6 +14,7 @@ const RunnerScene = (() => {
   }
 
   return {
+    bars: ['#5ec8ff', '#3f9f3a'],
     enter(level) {
       this.levelNo = level || 1;
       const start = 5 + Save.data.upgrades.crowd * 2;

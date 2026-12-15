@@ -6,6 +6,7 @@ const MergeScene = (() => {
   const CW = 96, CH = 84;
 
   return {
+    bars: ['#65a30d', '#3f6212'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = MergeSim.generate(this.levelNo);

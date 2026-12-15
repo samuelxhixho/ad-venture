@@ -6,6 +6,7 @@ const TowerScene = (() => {
   const towerX = i => 30 + i * (TW + GAP);
 
   return {
+    bars: ['#ff9a8b', '#3a2d5c'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = TowerGen.generate(this.levelNo);

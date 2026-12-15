@@ -108,16 +108,16 @@ const Game = {
     Meta.update(dt);
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // letterbox bars take the colour of the scene's edges (sampled every few frames)
+    // letterbox bars (tall phones) use the scene's edge colours; no pixel read-back (that kills GPU canvas speed)
     const cw = this.canvas.width, chh = this.canvas.height;
     const gx = this.offX * this.dpr, gy = this.offY * this.dpr, gw = W * this.scale * this.dpr, gh = H * this.scale * this.dpr;
-    const bars = this.barCols || ['#120d26', '#120d26'];
+    const sc = this.scene;
+    const bars = this.overlay ? ['#0b0820', '#0b0820'] : (sc && sc.bars) || ['#120d26', '#120d26'];
     if (gy > 1) {
       ctx.fillStyle = bars[0]; ctx.fillRect(0, 0, cw, gy + 1);
       ctx.fillStyle = bars[1]; ctx.fillRect(0, gy + gh - 1, cw, chh - gy - gh + 1);
     } else if (gx > 1) {
-      ctx.fillStyle = bars[0]; ctx.fillRect(0, 0, gx + 1, chh);
-      ctx.fillStyle = bars[1]; ctx.fillRect(gx + gw - 1, 0, cw - gx - gw + 1, chh);
+      ctx.fillStyle = '#120d26'; ctx.fillRect(0, 0, cw, chh);
     }
     const s = this.scale * this.dpr;
     let sx = 0, sy = 0;
@@ -141,19 +141,6 @@ const Game = {
       this.fade = Math.max(0, this.fade - dt * 4);
     }
     ctx.restore();
-    this.frameNo = (this.frameNo || 0) + 1;
-    if (this.frameNo % 15 === 0 && (gx > 1 || gy > 1)) this.sampleBars(gx, gy, gw, gh);
-  },
-
-  sampleBars(gx, gy, gw, gh) {
-    try {
-      const px = (x, y) => {
-        const d = this.ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
-        return `rgb(${d[0]},${d[1]},${d[2]})`;
-      };
-      if (gy > 1) this.barCols = [px(gx + gw / 2, gy + 2), px(gx + gw / 2, gy + gh - 3)];
-      else this.barCols = [px(gx + 2, gy + gh / 2), px(gx + gw - 3, gy + gh / 2)];
-    } catch (e) { /* tainted canvas etc: keep defaults */ }
   },
 };
 
@@ -320,6 +307,7 @@ const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerSce
 
 const Home = {
   music: 'menu',
+  bars: ['#2d1b69', '#120d26'],
   enter() {
     const n = MODES.length;
     this.cards = MODES.map((m, i) => {
@@ -584,6 +572,7 @@ const ModeHub = {
   enter(mode) {
     this.mode = mode || this.mode;
     this.m = MODES.find(x => x.id === this.mode);
+    this.bars = [this.m.dark, '#120d26'];
     this.t = 0;
     this.back = { x: 14, y: 16, w: 50, h: 50 };
     const cur = Save.data.level[this.mode] || 1;
@@ -717,6 +706,7 @@ const Daily = {
 // ---------- first-launch intro (an "ad" for the game, played straight) ----------
 const Intro = {
   music: 'menu',
+  bars: ['#1e1b4b', '#0b0820'],
   enter() { this.t = 0; },
   update(dt) { this.t += dt; },
   draw(ctx) {
@@ -875,6 +865,7 @@ const Help = {
 // ---------- shop ----------
 const Shop = {
   music: 'menu',
+  bars: ['#3b1d6e', '#140b2e'],
   enter() {
     this.back = { x: 14, y: 16, w: 50, h: 50 };
     this.t = 0;

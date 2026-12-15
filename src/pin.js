@@ -2,6 +2,7 @@
 'use strict';
 
 const PinScene = {
+  bars: ['#2a2150', '#14102b'],
   enter(level) {
     this.levelNo = level || 1;
     this.level = PinLevels.get(this.levelNo);

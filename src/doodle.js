@@ -2,6 +2,7 @@
 'use strict';
 
 const DoodleScene = {
+  bars: ['#7dd3fc', '#4d7c0f'],
   enter(level) {
     this.levelNo = level || 1;
     this.level = DoodleLevels.get(this.levelNo);

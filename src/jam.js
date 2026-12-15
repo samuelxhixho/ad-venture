@@ -5,6 +5,7 @@ const JamScene = (() => {
   const COLORS = ['#ef4444', '#3b82f6', '#facc15', '#22c55e', '#a855f7', '#f97316', '#ec4899', '#14b8a6'];
 
   return {
+    bars: ['#64748b', '#334155'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = JamGen.generate(this.levelNo);
