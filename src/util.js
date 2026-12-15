@@ -290,8 +290,8 @@ const Save = {
   defaults() {
     return {
       coins: 0,
-      level: { pin: 1, runner: 1, tower: 1, doodle: 1 }, // next level to play
-      best: { pin: 0, runner: 0, tower: 0, doodle: 0 },  // highest cleared
+      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1 }, // next level to play
+      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0 },  // highest cleared
       stars: {},
       skins: ['rookie'],
       skin: 'rookie',
@@ -308,6 +308,7 @@ const Save = {
     this.data.level = Object.assign(def.level, (d && d.level) || {});
     this.data.best = Object.assign(def.best, (d && d.best) || {});
     this.data.upgrades = Object.assign(def.upgrades, (d && d.upgrades) || {});
+    for (const k of Object.keys(def.level)) if (!(this.data.level[k] >= 1)) this.data.level[k] = 1;
     return this.data;
   },
   save() {

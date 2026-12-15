@@ -209,15 +209,16 @@ const MODES = [
   { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow an army.', color: '#3b82f6', dark: '#1d4ed8' },
   { id: 'tower', name: 'POWER TOWER', desc: 'Beat smaller. Get bigger.', color: '#ef4444', dark: '#b91c1c' },
   { id: 'doodle', name: 'DOODLE SHIELD', desc: 'Draw a wall. Stop the bees.', color: '#10b981', dark: '#047857' },
+  { id: 'sort', name: 'COLOR SORT', desc: 'Pour until every tube matches.', color: '#06b6d4', dark: '#0e7490' },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene });
 
 const Home = {
   enter() {
-    this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 268 + i * 140, w: W - 60, h: 126 }));
-    this.shopBtn = { x: 30, y: 838, w: 230, h: 76, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
-    this.soundBtn = { x: W - 82, y: 846, w: 56, h: 56 };
-    this.helpBtn = { x: 285, y: 838, w: 140, h: 76, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
+    this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 258 + i * 116, w: W - 60, h: 106 }));
+    this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
+    this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
+    this.helpBtn = { x: 285, y: 852, w: 140, h: 70, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
     this.pressed = null;
     this.t = 0;
     this.stars = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * 280, s: Math.random() * 2 + 1 }));
@@ -272,23 +273,25 @@ const Home = {
     const y = c.y + pr;
     // icon area
     ctx.save();
-    D.rr(ctx, c.x + 12, y + 10, 130, c.h - 20, 18);
+    D.rr(ctx, c.x + 10, y + 8, 130, c.h - 16, 16);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
     ctx.clip();
-    this.drawIcon(ctx, c.id, c.x + 79, y + c.h / 2);
+    ctx.translate(c.x + 75, y + c.h / 2);
+    ctx.scale(0.74, 0.74);
+    this.drawIcon(ctx, c.id, 0, 0);
     ctx.restore();
-    D.text(ctx, c.name, c.x + 160, y + 32, c.name.length > 12 ? 27 : 31, '#fff', 'left');
-    D.text(ctx, c.desc, c.x + 160, y + 66, 17, '#fff', 'left', 'rgba(0,0,0,0.4)', 700);
-    const lv = Save.data.level[c.id];
-    D.rr(ctx, c.x + 160, y + 82, 140, 32, 16);
+    D.text(ctx, c.name, c.x + 156, y + 27, c.name.length > 12 ? 26 : 29, '#fff', 'left');
+    D.text(ctx, c.desc, c.x + 156, y + 56, 16, '#fff', 'left', 'rgba(0,0,0,0.4)', 700);
+    const lv = Save.data.level[c.id] || 1;
+    D.rr(ctx, c.x + 156, y + 70, 130, 28, 14);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fill();
-    D.text(ctx, 'LEVEL ' + lv, c.x + 230, y + 99, 20, '#ffd23f');
+    D.text(ctx, 'LEVEL ' + lv, c.x + 221, y + 85, 18, '#ffd23f');
     // play triangle
     ctx.beginPath();
-    const px = c.x + c.w - 50, py = y + c.h / 2;
-    ctx.arc(px, py, 26, 0, 7);
+    const px = c.x + c.w - 44, py = y + c.h / 2;
+    ctx.arc(px, py, 24, 0, 7);
     ctx.fillStyle = '#fff';
     ctx.fill();
     ctx.beginPath();
@@ -326,6 +329,17 @@ const Home = {
         ctx.beginPath(); ctx.arc(ux, uy, 6, 0, 7); ctx.fill();
         ctx.fillStyle = '#ffd7b0';
         ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
+      }
+    } else if (id === 'sort') {
+      const cols = ['#ef4444', '#3b82f6', '#facc15'];
+      for (let k = 0; k < 3; k++) {
+        const tx = x - 40 + k * 40, ty = y - 32;
+        for (let j = 0; j < 3; j++) {
+          ctx.fillStyle = cols[(k + j * (k === 1 ? 1 : 0)) % 3];
+          ctx.fillRect(tx - 11, ty + 50 - j * 16, 22, 16);
+        }
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(tx - 12, ty); ctx.lineTo(tx - 12, ty + 58); ctx.arc(tx, ty + 58, 12, Math.PI, 0, true); ctx.lineTo(tx + 12, ty); ctx.stroke();
       }
     } else if (id === 'doodle') {
       ctx.fillStyle = '#bae6fd';
@@ -391,12 +405,13 @@ const Help = {
     ctx.fill();
     D.text(ctx, 'HOW TO PLAY', W / 2, 160, 40, '#ffd23f');
     const rows = [
-      ['PIN RESCUE', '#f59e0b', ['Tap pins to pull them out.', 'Gold to the hero = win. Lava = ouch.', 'Water + lava = stone. Lava kills goblins.']],
-      ['GATE RUSH', '#3b82f6', ['Drag left/right to steer your crowd.', 'Pick the better math gate.', 'Beat red squads and the boss at the end.']],
-      ['POWER TOWER', '#ef4444', ['Tap a room to fight what is inside.', 'You win if your power is BIGGER.', 'Take potions at the right moment!']],
-      ['DOODLE SHIELD', '#10b981', ['Draw ONE line. It turns to stone.', 'Bees attack for 7 seconds.', 'Less ink = more stars.']],
+      ['PIN RESCUE', '#f59e0b', ['Pull pins. Gold to the hero, lava away.', 'Water + lava = stone. Lava kills goblins.']],
+      ['GATE RUSH', '#3b82f6', ['Drag to steer. Pick the better gate.', 'Beat red squads and the boss.']],
+      ['POWER TOWER', '#ef4444', ['Tap rooms. Beat only SMALLER numbers.', 'Use potions at the right moment!']],
+      ['DOODLE SHIELD', '#10b981', ['Draw ONE line. Bees attack for 7s.', 'Less ink = more stars.']],
+      ['COLOR SORT', '#06b6d4', ['Tap a tube, then tap where to pour.', 'Same color on top only. Undo helps.']],
     ];
-    let y = 215;
+    let y = 210;
     for (const [title, col, lines] of rows) {
       D.text(ctx, title, 60, y, 28, col, 'left');
       y += 40;

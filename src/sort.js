@@ -1,0 +1,276 @@
+// COLOR SORT scene: tap a tube, tap another to pour. One color per tube wins.
+'use strict';
+
+const SortScene = (() => {
+  const COLORS = ['#ef4444', '#3b82f6', '#facc15', '#22c55e', '#a855f7', '#f97316', '#ec4899', '#22d3ee', '#a3e635', '#92400e'];
+  const TW = 58, UNIT = 42, NECK = 26;
+  const TH = UNIT * 4 + NECK;
+
+  return {
+    enter(level) {
+      this.levelNo = level || 1;
+      this.L = SortGen.generate(this.levelNo);
+      this.tubes = this.L.tubes.map(t => t.slice());
+      this.cap = this.L.cap;
+      this.sel = -1;
+      this.anim = null;
+      this.history = [];
+      this.moves = 0;
+      this.extraUsed = false;
+      this.t = 0;
+      this.fx = [];
+      this.floats = [];
+      this.result = null;
+      this.endT = 0;
+      this.shown = false;
+      this.shakeTube = -1;
+      this.shakeT = 0;
+      this.capped = new Set(this.tubes.map((t, i) => (this.isDone(t) ? i : -1)).filter(i => i >= 0));
+      this.layout();
+      Hud.makeBarButtons(this);
+      this.undoBtn = { x: 40, y: 840, w: 140, h: 70, label: 'UNDO', size: 26, color: '#6366f1', dark: '#4338ca' };
+      this.tubeBtn = { x: W - 220, y: 840, w: 180, h: 70, label: '+TUBE 60', size: 24, color: '#f59e0b', dark: '#b45309' };
+    },
+
+    isDone(t) { return t.length === this.cap && t.every(c => c === t[0]); },
+
+    layout() {
+      const n = this.tubes.length;
+      const rows = n <= 6 ? 1 : 2;
+      const perRow = Math.ceil(n / rows);
+      const gap = Math.min(28, (W - 40 - perRow * TW) / Math.max(1, perRow - 1));
+      this.pos = [];
+      for (let i = 0; i < n; i++) {
+        const row = Math.floor(i / perRow);
+        const inRow = row === rows - 1 ? n - perRow * (rows - 1) : perRow;
+        const col = i - row * perRow;
+        const total = inRow * TW + (inRow - 1) * gap;
+        const x = (W - total) / 2 + col * (TW + gap);
+        const y = rows === 1 ? 420 : 230 + row * 310;
+        this.pos.push({ x, y });
+      }
+    },
+
+    tubeAt(x, y) {
+      for (let i = 0; i < this.pos.length; i++) {
+        const p = this.pos[i];
+        if (x >= p.x - 8 && x <= p.x + TW + 8 && y >= p.y - 40 && y <= p.y + TH + 10) return i;
+      }
+      return -1;
+    },
+
+    update(dt, paused) {
+      this.t += dt;
+      D.updFx(this.fx, dt);
+      D.updFloat(this.floats, dt);
+      if (this.shakeT > 0) this.shakeT -= dt;
+      if (paused) return;
+      if (this.anim) {
+        const a = this.anim;
+        a.t += dt;
+        if (!a.applied && a.t >= 0.32) {
+          a.applied = true;
+          a.n = SortGen.pour(this.tubes, a.a, a.b, this.cap);
+          Sfx.tone(300 + this.tubes[a.b].length * 80, 0.18, 'sine', 0.12, 200);
+          if (this.isDone(this.tubes[a.b]) && !this.capped.has(a.b)) {
+            this.capped.add(a.b);
+            const p = this.pos[a.b];
+            D.burst(this.fx, p.x + TW / 2, p.y, COLORS[this.tubes[a.b][0]], 18, 260, 5);
+            Sfx.power();
+          }
+        }
+        if (a.t >= 0.7) {
+          this.anim = null;
+          if (SortGen.solved(this.tubes, this.cap)) {
+            this.result = 'win';
+            Sfx.win();
+            D.floater(this.floats, W / 2, 200, 'SORTED!', '#ffd23f', 54);
+          }
+        }
+      }
+      if (this.result) {
+        this.endT += dt;
+        if (this.endT > 1 && !this.shown) this.finish();
+      }
+    },
+
+    stars() {
+      const par = this.L.par;
+      let s = this.moves <= par ? 3 : this.moves <= par * 1.4 ? 2 : 1;
+      if (this.extraUsed) s = Math.min(s, 2);
+      return s;
+    },
+
+    finish() {
+      this.shown = true;
+      const stars = this.stars();
+      const reward = Math.floor((30 + this.levelNo * 7) * (1 + stars * 0.4) * Save.incomeMult());
+      Game.show(Result, {
+        win: true, mode: 'sort', level: this.levelNo, reward, scene: SortScene, stars,
+        stats: [['Moves', this.moves + '  (par ' + this.L.par + ')']],
+      });
+    },
+
+    draw(ctx) {
+      D.bg(ctx, '#0f766e', '#042f2e');
+      // bubbles
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let i = 0; i < 18; i++) {
+        const x = (i * 97) % W, y = H - ((this.t * (20 + i * 3) + i * 120) % (H + 80));
+        ctx.beginPath(); ctx.arc(x, y, 6 + (i % 4) * 4, 0, 7); ctx.fill();
+      }
+      for (let i = 0; i < this.tubes.length; i++) {
+        if (this.anim && this.anim.a === i) continue;
+        this.drawTube(ctx, i, this.pos[i].x, this.pos[i].y - (this.sel === i ? 34 : 0), 0);
+      }
+      if (this.anim) this.drawPour(ctx);
+      D.drawFx(ctx, this.fx);
+      D.drawFloat(ctx, this.floats);
+      Hud.bar(ctx, this, 'Level ' + this.levelNo);
+      D.rr(ctx, 20, 92, W - 40, 36, 18);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill();
+      D.text(ctx, `Moves ${this.moves}   ·   Par ${this.L.par}`, W / 2, 111, 19, '#fff', 'center', null, 800);
+      this.undoBtn.disabled = !this.history.length || !!this.result;
+      this.tubeBtn.disabled = this.extraUsed || Save.data.coins < 60 || !!this.result;
+      this.tubeBtn.label = this.extraUsed ? 'USED' : '+TUBE 60';
+      D.button(ctx, this.undoBtn, this.t);
+      D.button(ctx, this.tubeBtn, this.t);
+      if (this.levelNo === 1 && this.moves === 0 && this.t < 10) {
+        D.text(ctx, 'Tap a tube, then tap where to pour.', W / 2, 180, 22, '#fff');
+      }
+    },
+
+    drawTube(ctx, i, x, y, rot) {
+      const t = this.tubes[i];
+      let sx = 0;
+      if (this.shakeTube === i && this.shakeT > 0) sx = Math.sin(this.shakeT * 60) * 6;
+      ctx.save();
+      ctx.translate(x + TW / 2 + sx, y);
+      ctx.rotate(rot);
+      // liquid
+      ctx.save();
+      this.tubePath(ctx);
+      ctx.clip();
+      const count = this.anim && this.anim.a === i && !this.anim.applied ? t.length : t.length;
+      for (let k = 0; k < count; k++) {
+        const ly = TH - (k + 1) * UNIT;
+        ctx.fillStyle = COLORS[t[k]];
+        ctx.fillRect(-TW / 2, ly, TW, UNIT + 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(-TW / 2, ly, TW, 6);
+      }
+      if (count) {
+        // wavy top
+        const ly = TH - count * UNIT;
+        ctx.fillStyle = COLORS[t[count - 1]];
+        ctx.beginPath();
+        ctx.moveTo(-TW / 2, ly + 2);
+        for (let xx = -TW / 2; xx <= TW / 2; xx += 4) ctx.lineTo(xx, ly + Math.sin(xx * 0.3 + this.t * 5) * 2);
+        ctx.lineTo(TW / 2, ly + 6);
+        ctx.lineTo(-TW / 2, ly + 6);
+        ctx.fill();
+      }
+      ctx.restore();
+      // glass
+      this.tubePath(ctx);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = this.sel === i ? '#fde047' : 'rgba(255,255,255,0.85)';
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(-TW / 2 + 8, NECK, 6, TH - NECK - 20);
+      // cork when finished
+      if (this.capped.has(i)) {
+        ctx.fillStyle = '#b45309';
+        D.rr(ctx, -TW / 2 + 4, -14, TW - 8, 18, 5);
+        ctx.fill();
+        ctx.fillStyle = '#d97706';
+        D.rr(ctx, -TW / 2 + 4, -14, TW - 8, 7, 4);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
+    tubePath(ctx) {
+      const r = TW / 2;
+      ctx.beginPath();
+      ctx.moveTo(-r - 4, 0);
+      ctx.lineTo(r + 4, 0);
+      ctx.lineTo(r, 8);
+      ctx.lineTo(r, TH - r);
+      ctx.arc(0, TH - r, r, 0, Math.PI);
+      ctx.lineTo(-r, 8);
+      ctx.closePath();
+    },
+
+    drawPour(ctx) {
+      const a = this.anim;
+      const from = this.pos[a.a], to = this.pos[a.b];
+      const dir = to.x >= from.x ? -1 : 1; // tilt toward the target
+      const k = a.t < 0.2 ? a.t / 0.2 : a.t > 0.5 ? Math.max(0, 1 - (a.t - 0.5) / 0.2) : 1;
+      const e = U.easeInOut(k);
+      const tx = to.x + dir * 50, ty = to.y - 150;
+      const x = U.lerp(from.x, tx, e), y = U.lerp(from.y - 34, ty, e);
+      const rot = -dir * 1.15 * e;
+      // stream
+      if (a.t > 0.18 && a.t < 0.52) {
+        const src = this.tubes[a.a];
+        const c = a.applied ? this.tubes[a.b][this.tubes[a.b].length - 1] : src[src.length - 1];
+        ctx.fillStyle = COLORS[c];
+        ctx.fillRect(to.x + TW / 2 - 4, y + 10, 8, to.y - y + 20 + (4 - this.tubes[a.b].length) * UNIT);
+      }
+      this.drawTube(ctx, a.a, x, y, rot);
+    },
+
+    down(x, y) {
+      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(Home); return; }
+      if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(SortScene, this.levelNo); return; }
+      if (this.anim || this.result) return;
+      if (D.hit(this.undoBtn, x, y)) {
+        if (this.history.length) {
+          this.tubes = this.history.pop();
+          this.capped = new Set(this.tubes.map((t, i) => (this.isDone(t) ? i : -1)).filter(i => i >= 0));
+          this.sel = -1;
+          Sfx.click();
+        }
+        return;
+      }
+      if (D.hit(this.tubeBtn, x, y)) {
+        if (!this.extraUsed && Save.data.coins >= 60) {
+          Save.data.coins -= 60;
+          Save.save();
+          this.extraUsed = true;
+          this.tubes.push([]);
+          this.history = this.history.map(h => h.concat([[]]));
+          this.layout();
+          Sfx.power();
+        } else Sfx.hurt();
+        return;
+      }
+      const i = this.tubeAt(x, y);
+      if (i < 0) { this.sel = -1; return; }
+      if (this.sel < 0) {
+        if (this.tubes[i].length && !this.capped.has(i)) { this.sel = i; Sfx.click(); }
+        return;
+      }
+      if (i === this.sel) { this.sel = -1; return; }
+      if (SortGen.canPour(this.tubes, this.sel, i, this.cap)) {
+        this.history.push(this.tubes.map(t => t.slice()));
+        if (this.history.length > 50) this.history.shift();
+        this.anim = { a: this.sel, b: i, t: 0, applied: false };
+        this.moves++;
+        this.sel = -1;
+      } else {
+        this.shakeTube = i;
+        this.shakeT = 0.25;
+        Sfx.gate(false);
+        if (this.tubes[i].length && !this.capped.has(i)) this.sel = i;
+      }
+    },
+    key(k) {
+      if (k === 'r' || k === 'R') Game.go(SortScene, this.levelNo);
+      if (k === 'z' || k === 'Z' || k === 'Backspace') this.down(this.undoBtn.x + 5, this.undoBtn.y + 5);
+      if (k === 'Escape') Game.go(Home);
+    },
+  };
+})();
