@@ -429,8 +429,7 @@ const Home = {
     this.shopBtn.pressed = this.helpBtn.pressed = false;
     if (p && D.hit(p, x, y)) {
       Sfx.click();
-      const scene = MODE_SCENES()[p.id];
-      Game.go(scene, Save.data.level[p.id]);
+      Game.go(ModeHub, p.id);
       return;
     }
     if (shop && D.hit(this.shopBtn, x, y)) { Sfx.click(); Game.go(Shop); return; }
@@ -439,6 +438,95 @@ const Home = {
     if (D.hit(this.wheelBtn, x, y)) { Sfx.click(); Game.show(Wheel); }
     if (D.hit(this.trophyBtn, x, y)) { Sfx.click(); Game.show(Trophies); }
   },
+};
+
+// ---------- per-mode hub: play button + level grid ----------
+const MODE_TIPS = {
+  pin: ['Think before you pull.', 'Water turns lava to stone.', 'Lava is great for goblins.'],
+  runner: ['x2 beats +10 when you are big.', 'Saws move. Time your dash.', 'Save runners for the stairs bonus.'],
+  tower: ['Beat the smallest enemy first.', 'Multiply potions are better later.', 'Take traps early, while they hurt less.'],
+  doodle: ['Use walls to save ink.', 'Bees go around. Close every gap.', 'Less ink = more stars.'],
+  sort: ['Use empty tubes wisely.', 'Undo is free. Use it.', 'Finish one color at a time.'],
+};
+
+const ModeHub = {
+  music: 'menu',
+  enter(mode) {
+    this.mode = mode || this.mode;
+    this.m = MODES.find(x => x.id === this.mode);
+    this.t = 0;
+    this.back = { x: 14, y: 16, w: 50, h: 50 };
+    const cur = Save.data.level[this.mode] || 1;
+    this.per = 25;
+    this.page = Math.floor((cur - 1) / this.per);
+    this.play = { x: W / 2 - 170, y: 230, w: 340, h: 96, label: 'PLAY  LEVEL ' + cur, size: 34, pulse: true, color: this.m.color, dark: this.m.dark };
+    this.prev = { x: 40, y: 860, w: 100, h: 60, label: '<', size: 34, color: '#6366f1', dark: '#4338ca' };
+    this.next = { x: W - 140, y: 860, w: 100, h: 60, label: '>', size: 34, color: '#6366f1', dark: '#4338ca' };
+    this.pressed = null;
+  },
+  update(dt) { this.t += dt; },
+  draw(ctx) {
+    D.bg(ctx, this.m.dark, '#120d26');
+    Hud.iconBtn(ctx, this.back, 'home');
+    Hud.coins(ctx, W - 16, 40);
+    D.text(ctx, this.m.name, W / 2, 110, 46, '#fff');
+    D.text(ctx, this.m.desc, W / 2, 158, 20, '#e9d5ff', 'center', null, 800);
+    const tips = MODE_TIPS[this.mode] || [];
+    if (tips.length) D.text(ctx, '💡 ' + tips[Math.floor(this.t / 4) % tips.length], W / 2, 192, 18, '#ffd23f', 'center', null, 800);
+    D.button(ctx, this.play, this.t);
+    const cur = Save.data.level[this.mode] || 1;
+    const maxPage = Math.floor((cur - 1) / this.per);
+    D.text(ctx, 'LEVELS', 40, 370, 24, '#fff', 'left');
+    D.text(ctx, `${this.page + 1} / ${maxPage + 1}`, W - 40, 370, 20, '#c4b5fd', 'right');
+    const stars = Save.data.stars || {};
+    for (let i = 0; i < this.per; i++) {
+      const n = this.page * this.per + i + 1;
+      const col = i % 5, row = Math.floor(i / 5);
+      const x = 40 + col * 94, y = 395 + row * 92;
+      const open = n <= cur;
+      const isCur = n === cur;
+      D.rr(ctx, x, y + 5, 82, 80, 16);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fill();
+      D.rr(ctx, x, y + (this.pressed === n ? 4 : 0), 82, 80, 16);
+      ctx.fillStyle = isCur ? this.m.color : open ? '#3b2f73' : '#1f1a3a';
+      ctx.fill();
+      if (isCur) { ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+      D.text(ctx, open ? String(n) : '🔒', x + 41, y + 34, open ? 28 : 22, open ? '#fff' : '#64748b');
+      const st = stars[this.mode + n];
+      if (st) D.text(ctx, '★'.repeat(st) + '☆'.repeat(3 - st), x + 41, y + 64, 15, '#facc15', 'center', null);
+      else if (open && !isCur) D.text(ctx, '✓', x + 41, y + 64, 18, '#7cf0a0', 'center', null);
+    }
+    this.prev.hidden = this.page <= 0;
+    this.next.hidden = this.page >= maxPage;
+    if (!this.prev.hidden) D.button(ctx, this.prev, this.t);
+    if (!this.next.hidden) D.button(ctx, this.next, this.t);
+  },
+  cellAt(x, y) {
+    for (let i = 0; i < this.per; i++) {
+      const col = i % 5, row = Math.floor(i / 5);
+      const cx = 40 + col * 94, cy = 395 + row * 92;
+      if (x >= cx && x <= cx + 82 && y >= cy && y <= cy + 80) return this.page * this.per + i + 1;
+    }
+    return 0;
+  },
+  down(x, y) {
+    if (D.hit(this.play, x, y)) this.play.pressed = true;
+    const n = this.cellAt(x, y);
+    if (n && n <= (Save.data.level[this.mode] || 1)) this.pressed = n;
+  },
+  up(x, y) {
+    const scene = MODE_SCENES()[this.mode];
+    if (D.hit(this.back, x, y)) { Sfx.click(); Game.go(Home); return; }
+    if (this.play.pressed && D.hit(this.play, x, y)) { Sfx.click(); Game.go(scene, Save.data.level[this.mode] || 1); return; }
+    this.play.pressed = false;
+    if (!this.prev.hidden && D.hit(this.prev, x, y)) { this.page--; Sfx.click(); }
+    if (!this.next.hidden && D.hit(this.next, x, y)) { this.page++; Sfx.click(); }
+    const n = this.cellAt(x, y);
+    if (n && n === this.pressed) { Sfx.click(); Game.go(scene, n); }
+    this.pressed = null;
+  },
+  key(k) { if (k === 'Escape') Game.go(Home); },
 };
 
 // ---------- settings ----------
@@ -763,7 +851,7 @@ const Result = {
     const go = b => b && b.pressed && D.hit(b, x, y);
     if (go(this.main)) {
       Sfx.click();
-      Game.go(o.scene, Save.data.level[o.mode]);
+      Game.go(o.scene, o.win ? o.level + 1 : o.level);
     } else if (go(this.skip) && !this.skip.disabled) {
       Save.data.coins -= this.skipCost;
       Save.data.level[o.mode] = o.level + 1;
@@ -777,7 +865,7 @@ const Result = {
     for (const b of [this.main, this.skip, this.alt]) if (b) b.pressed = false;
   },
   key(k) {
-    if (k === 'Enter' || k === ' ') Game.go(this.o.scene, Save.data.level[this.o.mode]);
+    if (k === 'Enter' || k === ' ') Game.go(this.o.scene, this.o.win ? this.o.level + 1 : this.o.level);
   },
 };
 
@@ -788,7 +876,11 @@ window.androidBack = () => {
     else Game.overlay = null;
     return 'ok';
   }
-  if (Game.scene !== Home) { Game.go(Home); return 'ok'; }
+  if (Game.scene !== Home) {
+    const mode = Object.entries(MODE_SCENES()).find(([, sc]) => sc === Game.scene);
+    if (mode) Game.go(ModeHub, mode[0]); else Game.go(Home);
+    return 'ok';
+  }
   return 'exit';
 };
 

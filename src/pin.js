@@ -82,8 +82,15 @@ const PinScene = {
     const S = this.S;
     const win = S.result === 'win';
     const reward = Math.floor((40 + this.levelNo * 8 + S.hero.gold) * Save.incomeMult());
+    // stars: how much of the gold you grabbed (goblin-only levels always 3)
+    const ratio = S.goldTotal ? S.hero.gold / S.goldTotal : 1;
+    const stars = !win ? 0 : ratio >= 0.85 || !S.goldTotal ? 3 : ratio >= 0.6 ? 2 : 1;
+    if (win) {
+      Save.data.stars = Save.data.stars || {};
+      Save.data.stars['pin' + this.levelNo] = Math.max(Save.data.stars['pin' + this.levelNo] || 0, stars);
+    }
     Game.show(Result, {
-      win, mode: 'pin', level: this.levelNo, reward, scene: PinScene,
+      win, mode: 'pin', level: this.levelNo, reward, scene: PinScene, stars,
       reason: S.reason,
       stats: win ? [['Gold grabbed', S.hero.gold + ' / ' + S.goldTotal]] : null,
     });
@@ -311,13 +318,13 @@ const PinScene = {
   },
 
   down(x, y) {
-    if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(Home); return; }
+    if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'pin'); return; }
     if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(PinScene, this.levelNo); return; }
     const id = PinSim.pinAt(this.S, x, y);
     if (id >= 0) PinSim.pull(this.S, id);
   },
   key(k) {
     if (k === 'r' || k === 'R') Game.go(PinScene, this.levelNo);
-    if (k === 'Escape') Game.go(Home);
+    if (k === 'Escape') Game.go(ModeHub, 'pin');
   },
 };

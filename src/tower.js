@@ -295,7 +295,7 @@ const TowerScene = (() => {
     },
 
     down(x, y) {
-      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(Home); return; }
+      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'tower'); return; }
       if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(TowerScene, this.levelNo); return; }
       if (this.anim || this.result) return;
       const wx = x + this.camX;
@@ -314,7 +314,7 @@ const TowerScene = (() => {
     },
     key(k) {
       if (k === 'r' || k === 'R') Game.go(TowerScene, this.levelNo);
-      if (k === 'Escape') Game.go(Home);
+      if (k === 'Escape') Game.go(ModeHub, 'tower');
     },
   };
 })();

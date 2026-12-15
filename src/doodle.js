@@ -224,7 +224,7 @@ const DoodleScene = {
   },
 
   down(x, y) {
-    if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(Home); return; }
+    if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'doodle'); return; }
     if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(DoodleScene, this.levelNo); return; }
     if (DoodleSim.beginStroke(this.S, x, y)) this.drawing = true;
   },
@@ -244,6 +244,6 @@ const DoodleScene = {
   },
   key(k) {
     if (k === 'r' || k === 'R') Game.go(DoodleScene, this.levelNo);
-    if (k === 'Escape') Game.go(Home);
+    if (k === 'Escape') Game.go(ModeHub, 'doodle');
   },
 };

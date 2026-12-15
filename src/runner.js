@@ -598,7 +598,7 @@ const RunnerScene = (() => {
     },
 
     down(x, y) {
-      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(Home); return; }
+      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'runner'); return; }
       if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(RunnerScene, this.levelNo); return; }
       if (this.phase === 'intro') this.phase = 'run';
       this.dragging = true;
@@ -613,7 +613,7 @@ const RunnerScene = (() => {
     key(k) {
       if (this.phase === 'intro' && (k.startsWith('Arrow') || k === ' ')) this.phase = 'run';
       if (k === 'r' || k === 'R') Game.go(RunnerScene, this.levelNo);
-      if (k === 'Escape') Game.go(Home);
+      if (k === 'Escape') Game.go(ModeHub, 'runner');
       this.keys[k] = true;
       if (!this._ku) {
         this._ku = e => { this.keys[e.key] = false; };

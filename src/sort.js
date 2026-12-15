@@ -105,6 +105,8 @@ const SortScene = (() => {
       this.shown = true;
       const stars = this.stars();
       const reward = Math.floor((30 + this.levelNo * 7) * (1 + stars * 0.4) * Save.incomeMult());
+      Save.data.stars = Save.data.stars || {};
+      Save.data.stars['sort' + this.levelNo] = Math.max(Save.data.stars['sort' + this.levelNo] || 0, stars);
       Game.show(Result, {
         win: true, mode: 'sort', level: this.levelNo, reward, scene: SortScene, stars,
         stats: [['Moves', this.moves + '  (par ' + this.L.par + ')']],
@@ -223,7 +225,7 @@ const SortScene = (() => {
     },
 
     down(x, y) {
-      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(Home); return; }
+      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'sort'); return; }
       if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(SortScene, this.levelNo); return; }
       if (this.anim || this.result) return;
       if (D.hit(this.undoBtn, x, y)) {
@@ -270,7 +272,7 @@ const SortScene = (() => {
     key(k) {
       if (k === 'r' || k === 'R') Game.go(SortScene, this.levelNo);
       if (k === 'z' || k === 'Z' || k === 'Backspace') this.down(this.undoBtn.x + 5, this.undoBtn.y + 5);
-      if (k === 'Escape') Game.go(Home);
+      if (k === 'Escape') Game.go(ModeHub, 'sort');
     },
   };
 })();
