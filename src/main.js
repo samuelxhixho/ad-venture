@@ -87,6 +87,8 @@ const Game = {
     this.fade = 1;
     Music.play(scene.music || 'play');
     if (scene.enter) scene.enter(arg);
+    const mode = Object.entries(MODE_SCENES()).find(([, sc]) => sc === scene);
+    if (mode && !(Save.data.seenMode && Save.data.seenMode[mode[0]])) this.show(FirstTime, mode[0]);
   },
 
   show(overlay, arg) {
@@ -651,6 +653,72 @@ const ModeHub = {
     this.pressed = null;
   },
   key(k) { if (k === 'Escape') Game.go(Home); },
+};
+
+// ---------- first-time card for each mode ----------
+const MODE_HOWTO = {
+  pin: 'Tap a pin to pull it out. Get gold to the hero; keep lava away from him.',
+  runner: 'Hold and drag to steer. Run through the gate that makes your crowd bigger.',
+  tower: 'Tap a room to fight it. You can only beat SMALLER numbers. Clear every room.',
+  doodle: 'Draw one line around the hero. It turns solid. Survive the bees for 7 seconds.',
+  sort: 'Tap a tube, then tap another to pour. Make every tube a single color.',
+  jam: 'Tap a car and it drives where its arrow points. Clear the parking lot.',
+  merge: 'Buy units. Drag two equal units together to merge. Then press FIGHT.',
+  hole: 'Drag the hole around. Swallow anything smaller. Eat everything in time.',
+};
+const FirstTime = {
+  enter(mode) {
+    this.mode = mode;
+    this.m = MODES.find(x => x.id === mode);
+    this.t = 0;
+    this.ok = { x: W / 2 - 120, y: 760, w: 240, h: 80, label: "LET'S GO", size: 32, pulse: true, color: this.m.color, dark: this.m.dark };
+  },
+  update(dt) { this.t += dt; },
+  wrap(ctx, text, x, y, maxW, size, color) {
+    ctx.font = `800 ${size}px "Trebuchet MS", Arial, sans-serif`;
+    const words = text.split(' ');
+    let line = '';
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { D.text(ctx, line, x, y, size, color, 'center', null, 800); line = w; y += size * 1.3; }
+      else line = test;
+    }
+    if (line) D.text(ctx, line, x, y, size, color, 'center', null, 800);
+    return y;
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.88)';
+    ctx.fillRect(0, 0, W, H);
+    D.rr(ctx, 40, 150, W - 80, 720, 28);
+    ctx.fillStyle = '#2d1b69';
+    ctx.fill();
+    D.text(ctx, 'HOW TO PLAY', W / 2, 200, 24, '#c4b5fd');
+    D.text(ctx, this.m.name, W / 2, 245, 40, this.m.color);
+    ctx.save();
+    D.rr(ctx, 90, 280, W - 180, 230, 20);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fill();
+    ctx.clip();
+    ctx.translate(W / 2, 395);
+    ctx.scale(1.4, 1.4);
+    Home.drawIcon.call({ t: this.t }, ctx, this.mode, 0, 0);
+    ctx.restore();
+    const y = this.wrap(ctx, MODE_HOWTO[this.mode] || '', W / 2, 560, W - 140, 22, '#fff');
+    const tip = (MODE_TIPS[this.mode] || [])[0];
+    if (tip) D.text(ctx, '💡 ' + tip, W / 2, y + 60, 18, '#ffd23f', 'center', null, 800);
+    D.button(ctx, this.ok, this.t);
+  },
+  down(x, y) { if (D.hit(this.ok, x, y)) this.ok.pressed = true; },
+  up(x, y) {
+    if (this.ok.pressed && D.hit(this.ok, x, y)) {
+      Sfx.click();
+      Save.data.seenMode = Save.data.seenMode || {};
+      Save.data.seenMode[this.mode] = true;
+      Save.save();
+      Game.overlay = null;
+    }
+    this.ok.pressed = false;
+  },
 };
 
 // ---------- daily challenge ----------
