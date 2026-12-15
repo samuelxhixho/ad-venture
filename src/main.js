@@ -225,13 +225,14 @@ const MODES = [
   { id: 'tower', name: 'POWER TOWER', desc: 'Beat smaller. Get bigger.', color: '#ef4444', dark: '#b91c1c' },
   { id: 'doodle', name: 'DOODLE SHIELD', desc: 'Draw a wall. Stop the bees.', color: '#10b981', dark: '#047857' },
   { id: 'sort', name: 'COLOR SORT', desc: 'Pour until every tube matches.', color: '#06b6d4', dark: '#0e7490' },
+  { id: 'jam', name: 'JAM BUSTER', desc: 'Tap cars out of the jam.', color: '#f43f5e', dark: '#be123c' },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene });
 
 const Home = {
   music: 'menu',
   enter() {
-    this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 258 + i * 116, w: W - 60, h: 106 }));
+    this.cards = MODES.map((m, i) => ({ ...m, x: 24 + (i % 2) * 254, y: 252 + Math.floor(i / 2) * 196, w: 238, h: 182 }));
     this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
     this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
     this.wheelBtn = { x: 14, y: 16, w: 56, h: 56 };
@@ -333,33 +334,21 @@ const Home = {
     ctx.fillStyle = g;
     ctx.fill();
     const y = c.y + pr;
-    // icon area
     ctx.save();
-    D.rr(ctx, c.x + 10, y + 8, 130, c.h - 16, 16);
+    D.rr(ctx, c.x + 10, y + 10, c.w - 20, 104, 16);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
     ctx.clip();
-    ctx.translate(c.x + 75, y + c.h / 2);
-    ctx.scale(0.74, 0.74);
+    ctx.translate(c.x + c.w / 2, y + 62);
+    ctx.scale(0.72, 0.72);
     this.drawIcon(ctx, c.id, 0, 0);
     ctx.restore();
-    D.text(ctx, c.name, c.x + 156, y + 27, c.name.length > 12 ? 26 : 29, '#fff', 'left');
-    D.text(ctx, c.desc, c.x + 156, y + 56, 16, '#fff', 'left', 'rgba(0,0,0,0.4)', 700);
+    D.text(ctx, c.name, c.x + c.w / 2, y + 134, c.name.length > 11 ? 22 : 25, '#fff');
     const lv = Save.data.level[c.id] || 1;
-    D.rr(ctx, c.x + 156, y + 70, 130, 28, 14);
+    D.rr(ctx, c.x + c.w / 2 - 58, y + 151, 116, 24, 12);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fill();
-    D.text(ctx, 'LEVEL ' + lv, c.x + 221, y + 85, 18, '#ffd23f');
-    // play triangle
-    ctx.beginPath();
-    const px = c.x + c.w - 44, py = y + c.h / 2;
-    ctx.arc(px, py, 24, 0, 7);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(px - 8, py - 13); ctx.lineTo(px + 14, py); ctx.lineTo(px - 8, py + 13);
-    ctx.fillStyle = c.dark;
-    ctx.fill();
+    D.text(ctx, 'LEVEL ' + lv, c.x + c.w / 2, y + 164, 16, '#ffd23f');
   },
   drawIcon(ctx, id, x, y) {
     const t = this.t;
@@ -392,6 +381,17 @@ const Home = {
         ctx.fillStyle = '#ffd7b0';
         ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
       }
+    } else if (id === 'jam') {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-100, -70, 200, 140);
+      const cars = [[-60, -30, 0, '#ef4444'], [0, -30, 1, '#3b82f6'], [55, 20, 0, '#facc15'], [-30, 30, 0, '#22c55e']];
+      cars.forEach(([cx, cy, vert, col], k) => {
+        const off = k === 0 ? -((t * 60) % 120) : 0;
+        ctx.fillStyle = col;
+        if (vert) D.rr(ctx, x + cx - 16, y + cy - 34, 32, 68, 8);
+        else D.rr(ctx, x + cx - 34 + off, y + cy - 16, 68, 32, 8);
+        ctx.fill();
+      });
     } else if (id === 'sort') {
       const cols = ['#ef4444', '#3b82f6', '#facc15'];
       for (let k = 0; k < 3; k++) {
@@ -459,6 +459,7 @@ const MODE_TIPS = {
   tower: ['Beat the smallest enemy first.', 'Multiply potions are better later.', 'Take traps early, while they hurt less.'],
   doodle: ['Use walls to save ink.', 'Bees go around. Close every gap.', 'Less ink = more stars.'],
   sort: ['Use empty tubes wisely.', 'Undo is free. Use it.', 'Finish one color at a time.'],
+  jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
 };
 
 const ModeHub = {
@@ -724,16 +725,17 @@ const Help = {
       ['POWER TOWER', '#ef4444', ['Tap rooms. Beat only SMALLER numbers.', 'Use potions at the right moment!']],
       ['DOODLE SHIELD', '#10b981', ['Draw ONE line. Bees attack for 7s.', 'Less ink = more stars.']],
       ['COLOR SORT', '#06b6d4', ['Tap a tube, then tap where to pour.', 'Same color on top only. Undo helps.']],
+      ['JAM BUSTER', '#f43f5e', ['Tap a car: it drives where it points.', 'Crash 3 times and you lose.']],
     ];
-    let y = 210;
+    let y = 200;
     for (const [title, col, lines] of rows) {
       D.text(ctx, title, 60, y, 28, col, 'left');
       y += 40;
       for (const l of lines) {
         D.text(ctx, '• ' + l, 66, y, 19, '#fff', 'left', null, 700);
-        y += 27;
+        y += 25;
       }
-      y += 16;
+      y += 10;
     }
     D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 765, 19, '#7cf0a0', 'center', null, 700);
     D.button(ctx, this.ok, Game.t);
