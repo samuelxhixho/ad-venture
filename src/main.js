@@ -355,8 +355,16 @@ const Home = {
     ctx.scale(s, s);
     D.text(ctx, 'AD-VENTURE', 0, 0, 72, '#ffd23f', 'center', '#3b0764');
     ctx.restore();
-    D.text(ctx, 'The games from the ads.', W / 2, 200, 24, '#fff');
-    D.text(ctx, 'Actually playable.', W / 2, 230, 24, '#7cf0a0');
+    D.text(ctx, 'The games from the ads. Actually playable.', W / 2, 196, 19, '#fff', 'center', null, 800);
+    // player level bar
+    const pl = Save.data.plevel || 1, need = Meta.xpNeed(pl), xp = Save.data.xp || 0;
+    D.rr(ctx, 90, 214, W - 180, 22, 11);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fill();
+    D.rr(ctx, 90, 214, Math.max(22, (W - 180) * Math.min(1, xp / need)), 22, 11);
+    ctx.fillStyle = '#a855f7';
+    ctx.fill();
+    D.text(ctx, `LV ${pl}   ${xp}/${need} XP`, W / 2, 226, 14, '#fff', 'center', '#1b1440');
     // stamp
     ctx.save();
     ctx.translate(W - 82, 92);
@@ -1015,6 +1023,7 @@ const Result = {
       if (o.power) Meta.event('power', { n: o.power });
       Meta.event('earn', { amount: o.reward });
       Meta.event('win', { mode: o.mode, stars: o.stars });
+      Meta.addXp(10 + Math.min(40, o.level) + (o.stars || 0) * 5);
       Save.data.chest = Math.min(CHEST_WINS, (Save.data.chest || 0) + 1);
       Save.save();
       Sfx.win();

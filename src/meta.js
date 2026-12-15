@@ -76,6 +76,23 @@ const Meta = {
     return ACHIEVEMENTS.filter(a => Save.data.achievements[a.id]).length;
   },
 
+  // ---- player level (XP from wins) ----
+  xpNeed(lvl) { return Math.round(60 * Math.pow(1.25, lvl - 1)); },
+  addXp(n) {
+    const d = Save.data;
+    d.xp = (d.xp || 0) + n;
+    d.plevel = d.plevel || 1;
+    while (d.xp >= this.xpNeed(d.plevel)) {
+      d.xp -= this.xpNeed(d.plevel);
+      d.plevel++;
+      const bonus = 50 * d.plevel;
+      d.coins += bonus;
+      this.toast('⭐ Player level ' + d.plevel + '!', '+' + bonus + ' coins');
+      Sfx.power();
+    }
+    Save.save();
+  },
+
   toast(title, sub) {
     this.toasts.push({ title, sub, t: 0 });
   },
