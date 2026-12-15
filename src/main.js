@@ -86,8 +86,17 @@ const Game = {
     Meta.update(dt);
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#120d26';
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // letterbox bars take the colour of the scene's edges (sampled every few frames)
+    const cw = this.canvas.width, chh = this.canvas.height;
+    const gx = this.offX * this.dpr, gy = this.offY * this.dpr, gw = W * this.scale * this.dpr, gh = H * this.scale * this.dpr;
+    const bars = this.barCols || ['#120d26', '#120d26'];
+    if (gy > 1) {
+      ctx.fillStyle = bars[0]; ctx.fillRect(0, 0, cw, gy + 1);
+      ctx.fillStyle = bars[1]; ctx.fillRect(0, gy + gh - 1, cw, chh - gy - gh + 1);
+    } else if (gx > 1) {
+      ctx.fillStyle = bars[0]; ctx.fillRect(0, 0, gx + 1, chh);
+      ctx.fillStyle = bars[1]; ctx.fillRect(gx + gw - 1, 0, cw - gx - gw + 1, chh);
+    }
     const s = this.scale * this.dpr;
     let sx = 0, sy = 0;
     if (this.shakeT > 0) {
@@ -110,6 +119,19 @@ const Game = {
       this.fade = Math.max(0, this.fade - dt * 4);
     }
     ctx.restore();
+    this.frameNo = (this.frameNo || 0) + 1;
+    if (this.frameNo % 15 === 0 && (gx > 1 || gy > 1)) this.sampleBars(gx, gy, gw, gh);
+  },
+
+  sampleBars(gx, gy, gw, gh) {
+    try {
+      const px = (x, y) => {
+        const d = this.ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+        return `rgb(${d[0]},${d[1]},${d[2]})`;
+      };
+      if (gy > 1) this.barCols = [px(gx + gw / 2, gy + 2), px(gx + gw / 2, gy + gh - 3)];
+      else this.barCols = [px(gx + 2, gy + gh / 2), px(gx + gw - 3, gy + gh / 2)];
+    } catch (e) { /* tainted canvas etc: keep defaults */ }
   },
 };
 
