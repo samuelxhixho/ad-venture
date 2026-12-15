@@ -20,7 +20,7 @@ cp -r ../src build/assets/www/src
 
 "$BT/aapt2.exe" compile --dir res -o build/res/res.zip
 "$BT/aapt2.exe" link -o build/app.unsigned.apk -I "$AJAR" \
-    --manifest AndroidManifest.xml --java build/gen -A build/assets \
+    --manifest AndroidManifest.xml --java build/gen \
     --version-name "$VERSION" --version-code "$CODE" \
     --min-sdk-version 21 --target-sdk-version 29 build/res/res.zip
 
@@ -32,6 +32,9 @@ javac --release 11 -nowarn -encoding UTF-8 -cp "$AJAR" -d build/classes \
 
 cp build/app.unsigned.apk build/app.withdex.apk
 ( cd build/dex && "$JBIN/jar" uf0M ../app.withdex.apk classes.dex )
+# add game files with jar (forward-slash paths; aapt2 -A on Windows writes backslashes Android can't read)
+( cd build && "$JBIN/jar" uf0M app.withdex.apk assets )
+if unzip -l build/app.withdex.apk | grep -q 'assets/www\\'; then echo "bad asset paths in APK" >&2; exit 1; fi
 
 "$BT/zipalign.exe" -f -p 4 build/app.withdex.apk build/app.aligned.apk
 
