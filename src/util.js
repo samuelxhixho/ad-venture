@@ -166,6 +166,31 @@ const D = {
     } else if (sk.hatType === 'cap') {
       ctx.beginPath(); ctx.arc(0, -64, 14, Math.PI, 0); ctx.fill();
       ctx.fillRect(0, -66, 20, 5);
+    } else if (sk.hatType === 'bunny') {
+      ctx.beginPath(); ctx.ellipse(-6, -82, 4.5, 14, -0.15, 0, 7); ctx.ellipse(6, -82, 4.5, 14, 0.15, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f9a8d4';
+      ctx.beginPath(); ctx.ellipse(-6, -82, 2, 9, -0.15, 0, 7); ctx.ellipse(6, -82, 2, 9, 0.15, 0, 7); ctx.fill();
+    } else if (sk.hatType === 'pirate') {
+      ctx.beginPath(); ctx.moveTo(-20, -68); ctx.quadraticCurveTo(0, -96, 20, -68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -76, 3, 0, 7); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(5, -59, 4.5, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-13, -66); ctx.lineTo(13, -55); ctx.stroke();
+    } else if (sk.hatType === 'cowboy') {
+      ctx.beginPath(); ctx.ellipse(0, -69, 24, 5, 0, 0, 7); ctx.fill();
+      D.rr(ctx, -11, -86, 22, 18, 6); ctx.fill();
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(-11, -73, 22, 3);
+    } else if (sk.hatType === 'band') {
+      ctx.fillRect(-15, -68, 30, 6);
+      ctx.beginPath(); ctx.moveTo(13, -66); ctx.lineTo(24, -72); ctx.lineTo(22, -62); ctx.closePath(); ctx.fill();
+    } else if (sk.hatType === 'chef') {
+      ctx.fillRect(-11, -78, 22, 10);
+      ctx.beginPath(); ctx.arc(-8, -82, 8, 0, 7); ctx.arc(0, -86, 9, 0, 7); ctx.arc(8, -82, 8, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 1.5; ctx.strokeRect(-11, -78, 22, 10);
+    } else if (sk.hatType === 'viking') {
+      ctx.beginPath(); ctx.arc(0, -64, 15, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath(); ctx.moveTo(-13, -70); ctx.quadraticCurveTo(-26, -74, -24, -92); ctx.quadraticCurveTo(-18, -78, -9, -75); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(13, -70); ctx.quadraticCurveTo(26, -74, 24, -92); ctx.quadraticCurveTo(18, -78, 9, -75); ctx.fill();
     } else if (sk.hatType === 'halo') {
       ctx.strokeStyle = sk.hat; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.ellipse(0, -80, 12, 4, 0, 0, 7); ctx.stroke();
@@ -281,6 +306,12 @@ const SKINS = [
   { id: 'ember', name: 'Ember', body: '#ef4444', hat: '#b91c1c', hatType: 'cap', price: 900 },
   { id: 'angel', name: 'Angel', body: '#f8fafc', hat: '#facc15', hatType: 'halo', price: 1500 },
   { id: 'king', name: 'King', body: '#dc2626', hat: '#facc15', hatType: 'crown', price: 2500 },
+  { id: 'bunny', name: 'Bunny', body: '#f9a8d4', hat: '#fce7f3', hatType: 'bunny', price: 1200 },
+  { id: 'pirate', name: 'Pirate', body: '#1f2937', hat: '#111827', hatType: 'pirate', price: 1800 },
+  { id: 'cowboy', name: 'Cowboy', body: '#b45309', hat: '#78350f', hatType: 'cowboy', price: 2000 },
+  { id: 'ninja', name: 'Ninja', body: '#111827', hat: '#ef4444', hatType: 'band', price: 3000 },
+  { id: 'chef', name: 'Chef', body: '#f1f5f9', hat: '#ffffff', hatType: 'chef', price: 3500 },
+  { id: 'viking', name: 'Viking', body: '#0e7490', hat: '#9ca3af', hatType: 'viking', price: 5000 },
 ];
 
 // ---------- save data ----------
@@ -295,7 +326,7 @@ const Save = {
       stars: {},
       skins: ['rookie'],
       skin: 'rookie',
-      upgrades: { crowd: 0, income: 0 },
+      upgrades: { crowd: 0, income: 0, power: 0 },
       sound: true,
       music: true,
       vibrate: true,

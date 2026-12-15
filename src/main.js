@@ -644,17 +644,25 @@ const Shop = {
     this.t = 0;
     this.msg = '';
     this.msgT = 0;
-    this.items = SKINS.map((s, i) => ({
-      skin: s, x: 30 + (i % 3) * 163, y: 150 + Math.floor(i / 3) * 250, w: 150, h: 232,
-    }));
+    this.page = this.page || 0;
+    this.layoutItems();
+    this.prev = { x: 30, y: 108, w: 56, h: 40, label: '<', size: 26, color: '#6366f1', dark: '#4338ca' };
+    this.next = { x: W - 86, y: 108, w: 56, h: 40, label: '>', size: 26, color: '#6366f1', dark: '#4338ca' };
     this.ups = [
-      { id: 'crowd', name: 'Bigger Crowd', desc: 'GATE RUSH: +2 starting runners', y: 680 },
-      { id: 'income', name: 'Fat Wallet', desc: 'All modes: +10% coins', y: 790 },
+      { id: 'crowd', name: 'Bigger Crowd', desc: 'GATE RUSH: +2 starting runners', y: 682 },
+      { id: 'power', name: 'Protein Shake', desc: 'POWER TOWER: +3 starting power', y: 766 },
+      { id: 'income', name: 'Fat Wallet', desc: 'All modes: +10% coins', y: 850 },
     ];
   },
+  layoutItems() {
+    const list = SKINS.slice(this.page * 6, this.page * 6 + 6);
+    this.items = list.map((s, i) => ({
+      skin: s, x: 30 + (i % 3) * 163, y: 160 + Math.floor(i / 3) * 242, w: 150, h: 228,
+    }));
+  },
   upCost(id) {
-    const lv = Save.data.upgrades[id];
-    return Math.floor((id === 'crowd' ? 150 : 250) * Math.pow(1.6, lv));
+    const lv = Save.data.upgrades[id] || 0;
+    return Math.floor((id === 'crowd' ? 150 : id === 'power' ? 200 : 250) * Math.pow(1.6, lv));
   },
   update(dt) { this.t += dt; if (this.msgT > 0) this.msgT -= dt; },
   draw(ctx) {
@@ -662,7 +670,12 @@ const Shop = {
     Hud.iconBtn(ctx, this.back, 'home');
     D.text(ctx, 'SHOP', W / 2, 40, 40, '#ffd23f');
     Hud.coins(ctx, W - 16, 40);
-    D.text(ctx, 'SKINS', 30, 118, 26, '#fff', 'left');
+    const pages = Math.ceil(SKINS.length / 6);
+    D.text(ctx, `SKINS  ${this.page + 1}/${pages}`, W / 2, 128, 24, '#fff');
+    this.prev.hidden = this.page === 0;
+    this.next.hidden = this.page >= pages - 1;
+    if (!this.prev.hidden) D.button(ctx, this.prev, this.t);
+    if (!this.next.hidden) D.button(ctx, this.next, this.t);
     for (const it of this.items) {
       const s = it.skin;
       const owned = Save.data.skins.includes(s.id);
@@ -682,18 +695,18 @@ const Shop = {
         D.text(ctx, U.fmt(s.price), it.x + 56, it.y + 206, 22, can ? '#ffd23f' : '#999', 'left');
       }
     }
-    D.text(ctx, 'UPGRADES', 30, 650, 26, '#fff', 'left');
+    D.text(ctx, 'UPGRADES', 30, 658, 24, '#fff', 'left');
     for (const u of this.ups) {
-      D.rr(ctx, 30, u.y, W - 60, 92, 18);
+      D.rr(ctx, 30, u.y, W - 60, 76, 16);
       ctx.fillStyle = '#2a1f5c';
       ctx.fill();
-      const lv = Save.data.upgrades[u.id];
-      D.text(ctx, `${u.name}  Lv ${lv}`, 50, u.y + 30, 24, '#fff', 'left');
-      D.text(ctx, u.desc, 50, u.y + 64, 17, '#c4b5fd', 'left', null, 700);
+      const lv = Save.data.upgrades[u.id] || 0;
+      D.text(ctx, `${u.name}  Lv ${lv}`, 50, u.y + 25, 22, '#fff', 'left');
+      D.text(ctx, u.desc, 50, u.y + 54, 15, '#c4b5fd', 'left', null, 700);
       const cost = this.upCost(u.id);
-      u.btn = { x: W - 190, y: u.y + 16, w: 140, h: 58, label: U.fmt(cost), size: 24, disabled: Save.data.coins < cost, color: '#f59e0b', dark: '#b45309' };
+      u.btn = { x: W - 186, y: u.y + 12, w: 136, h: 50, label: U.fmt(cost), size: 24, disabled: Save.data.coins < cost, color: '#f59e0b', dark: '#b45309' };
       D.button(ctx, u.btn, this.t);
-      D.coin(ctx, W - 172, u.y + 44, 10);
+      D.coin(ctx, W - 168, u.y + 37, 10);
     }
     if (this.msgT > 0) {
       ctx.globalAlpha = Math.min(1, this.msgT * 2);
@@ -705,6 +718,8 @@ const Shop = {
   down() {},
   up(x, y) {
     if (D.hit(this.back, x, y)) { Sfx.click(); Game.go(Home); return; }
+    if (!this.prev.hidden && D.hit(this.prev, x, y)) { this.page--; this.layoutItems(); Sfx.click(); return; }
+    if (!this.next.hidden && D.hit(this.next, x, y)) { this.page++; this.layoutItems(); Sfx.click(); return; }
     for (const it of this.items) {
       if (!D.hit(it, x, y)) continue;
       const s = it.skin;

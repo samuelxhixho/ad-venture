@@ -9,7 +9,7 @@ const TowerScene = (() => {
     enter(level) {
       this.levelNo = level || 1;
       this.L = TowerGen.generate(this.levelNo);
-      this.power = this.L.start;
+      this.power = this.L.start + (Save.data.upgrades.power || 0) * 3;
       this.shownPower = this.power;
       // tower 0 is the hero's own tower
       this.towers = [[{ kind: 'home', done: true }]].concat(this.L.towers.map(t => t.map(r => Object.assign({ done: false }, r))));
