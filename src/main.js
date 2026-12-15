@@ -1,0 +1,621 @@
+// Game shell: canvas scaling, input, scene switching, home screen, shop, results.
+'use strict';
+
+const Game = {
+  canvas: null, ctx: null,
+  scale: 1, offX: 0, offY: 0, dpr: 1,
+  scene: null, overlay: null,
+  t: 0, shakeT: 0, shakeMag: 0,
+  fade: 0, // screen-transition fade (1 → 0)
+
+  init() {
+    this.canvas = document.getElementById('game');
+    this.ctx = this.canvas.getContext('2d');
+    Save.load();
+    window.addEventListener('resize', () => this.resize());
+    this.resize();
+    const c = this.canvas;
+    const pos = e => [(e.clientX - this.offX) / this.scale, (e.clientY - this.offY) / this.scale];
+    c.addEventListener('pointerdown', e => {
+      Sfx.init();
+      if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+      c.setPointerCapture(e.pointerId);
+      const [x, y] = pos(e);
+      this.dispatch('down', x, y);
+    });
+    c.addEventListener('pointermove', e => { const [x, y] = pos(e); this.dispatch('move', x, y); });
+    c.addEventListener('pointerup', e => { const [x, y] = pos(e); this.dispatch('up', x, y); });
+    c.addEventListener('pointercancel', e => { const [x, y] = pos(e); this.dispatch('up', x, y); });
+    window.addEventListener('keydown', e => {
+      if (this.overlay && this.overlay.key) this.overlay.key(e.key);
+      else if (this.scene && this.scene.key) this.scene.key(e.key);
+    });
+    this.go(Home);
+    let last = performance.now();
+    const loop = now => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      this.frame(dt);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  },
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth, h = window.innerHeight;
+    this.canvas.width = Math.floor(w * dpr);
+    this.canvas.height = Math.floor(h * dpr);
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    this.dpr = dpr;
+    this.scale = Math.min(w / W, h / H);
+    this.offX = (w - W * this.scale) / 2;
+    this.offY = (h - H * this.scale) / 2;
+  },
+
+  dispatch(kind, x, y) {
+    const target = this.overlay || this.scene;
+    if (target && target[kind]) target[kind](x, y);
+  },
+
+  go(scene, arg) {
+    this.overlay = null;
+    this.scene = scene;
+    this.fade = 1;
+    if (scene.enter) scene.enter(arg);
+  },
+
+  show(overlay, arg) {
+    this.overlay = overlay;
+    if (overlay.enter) overlay.enter(arg);
+  },
+
+  shake(mag = 10, time = 0.3) {
+    this.shakeMag = Math.max(this.shakeMag, mag);
+    this.shakeT = Math.max(this.shakeT, time);
+  },
+
+  frame(dt) {
+    this.t += dt;
+    if (this.scene && this.scene.update) this.scene.update(dt, !!this.overlay);
+    if (this.overlay && this.overlay.update) this.overlay.update(dt);
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#120d26';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const s = this.scale * this.dpr;
+    let sx = 0, sy = 0;
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      sx = (Math.random() - 0.5) * this.shakeMag * 2;
+      sy = (Math.random() - 0.5) * this.shakeMag * 2;
+      if (this.shakeT <= 0) this.shakeMag = 0;
+    }
+    ctx.setTransform(s, 0, 0, s, (this.offX + sx * this.scale) * this.dpr, (this.offY + sy * this.scale) * this.dpr);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.clip();
+    if (this.scene && this.scene.draw) this.scene.draw(ctx);
+    if (this.overlay && this.overlay.draw) this.overlay.draw(ctx);
+    if (this.fade > 0) {
+      ctx.fillStyle = `rgba(18,13,38,${this.fade})`;
+      ctx.fillRect(0, 0, W, H);
+      this.fade = Math.max(0, this.fade - dt * 4);
+    }
+    ctx.restore();
+  },
+};
+
+// ---------- shared HUD pieces ----------
+const Hud = {
+  coins(ctx, x = W - 20, y = 40) {
+    const str = U.fmt(Save.data.coins);
+    ctx.font = '900 26px "Trebuchet MS", Arial, sans-serif';
+    const w = ctx.measureText(str).width + 58;
+    D.rr(ctx, x - w, y - 20, w, 40, 20);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fill();
+    D.coin(ctx, x - w + 20, y, 15);
+    D.text(ctx, str, x - 14, y + 1, 26, '#ffd23f', 'right');
+  },
+  // Small round icon button (home / restart)
+  iconBtn(ctx, b, icon) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(b.x + b.w / 2, b.y + b.h / 2 + 4, b.w / 2, 0, 7);
+    ctx.fillStyle = '#2a1f5c';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, 7);
+    ctx.fillStyle = '#5b4bb7';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.fillStyle = '#fff';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    if (icon === 'home') {
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy); ctx.lineTo(cx, cy - 11); ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx - 8, cy - 3); ctx.lineTo(cx - 8, cy + 10); ctx.lineTo(cx + 8, cy + 10); ctx.lineTo(cx + 8, cy - 3);
+      ctx.stroke();
+    } else if (icon === 'retry') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, -0.3, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + 2, cy - 16); ctx.lineTo(cx + 9, cy - 10); ctx.lineTo(cx + 1, cy - 5);
+      ctx.fill();
+    } else if (icon === 'sound' || icon === 'mute') {
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, cy - 5); ctx.lineTo(cx - 6, cy - 5); ctx.lineTo(cx + 2, cy - 12);
+      ctx.lineTo(cx + 2, cy + 12); ctx.lineTo(cx - 6, cy + 5); ctx.lineTo(cx - 12, cy + 5); ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      if (icon === 'sound') {
+        ctx.arc(cx + 4, cy, 8, -0.8, 0.8);
+      } else {
+        ctx.moveTo(cx + 7, cy - 6); ctx.lineTo(cx + 15, cy + 6);
+        ctx.moveTo(cx + 15, cy - 6); ctx.lineTo(cx + 7, cy + 6);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // Top bar used by all three modes. Returns nothing; buttons stored on scene.
+  bar(ctx, scene, title) {
+    ctx.fillStyle = 'rgba(10,6,30,0.55)';
+    ctx.fillRect(0, 0, W, 80);
+    Hud.iconBtn(ctx, scene.homeBtn, 'home');
+    Hud.iconBtn(ctx, scene.retryBtn, 'retry');
+    D.text(ctx, title, 170, 40, 26, '#fff', 'left');
+    Hud.coins(ctx, W - 16, 40);
+  },
+  makeBarButtons(scene) {
+    scene.homeBtn = { x: 14, y: 16, w: 50, h: 50 };
+    scene.retryBtn = { x: 76, y: 16, w: 50, h: 50 };
+  },
+  // Ad-parody banner ("99% FAIL!") that bobs on screen.
+  adBanner(ctx, text, y, t) {
+    ctx.save();
+    ctx.translate(W / 2, y);
+    ctx.rotate(Math.sin(t * 2) * 0.03 - 0.03);
+    const s = 1 + Math.sin(t * 5) * 0.03;
+    ctx.scale(s, s);
+    ctx.font = '900 30px "Trebuchet MS", Arial, sans-serif';
+    const w = ctx.measureText(text).width + 40;
+    D.rr(ctx, -w / 2, -24, w, 48, 12);
+    ctx.fillStyle = '#ff2d55';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    D.text(ctx, text, 0, 2, 30, '#fff', 'center', '#7a0019');
+    ctx.restore();
+  },
+};
+
+const AD_TAGLINES = [
+  '99% FAIL THIS LEVEL!', 'ONLY GENIUS CAN SOLVE', 'IMPOSSIBLE LEVEL?', 'NOOB vs PRO',
+  'CAN YOU SAVE HIM?', 'IQ TEST 200', 'TRY NOT TO FAIL', 'REAL GAMEPLAY ✓',
+];
+
+// ---------- home ----------
+const MODES = [
+  { id: 'pin', name: 'PIN RESCUE', desc: 'Pull the right pins. Get the gold.', color: '#f59e0b', dark: '#b45309' },
+  { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow your army.', color: '#3b82f6', dark: '#1d4ed8' },
+  { id: 'tower', name: 'POWER TOWER', desc: 'Eat smaller foes. Get stronger.', color: '#ef4444', dark: '#b91c1c' },
+];
+
+const Home = {
+  enter() {
+    this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 300 + i * 175, w: W - 60, h: 155 }));
+    this.shopBtn = { x: 30, y: 838, w: 230, h: 76, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
+    this.soundBtn = { x: W - 82, y: 846, w: 56, h: 56 };
+    this.helpBtn = { x: 285, y: 838, w: 140, h: 76, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
+    this.pressed = null;
+    this.t = 0;
+    this.stars = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * 280, s: Math.random() * 2 + 1 }));
+  },
+  update(dt) { this.t += dt; },
+  draw(ctx) {
+    D.bg(ctx, '#2d1b69', '#120d26');
+    for (const s of this.stars) {
+      ctx.globalAlpha = 0.4 + 0.4 * Math.sin(this.t * 2 + s.x);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(s.x, s.y, s.s, s.s);
+    }
+    ctx.globalAlpha = 1;
+    Hud.coins(ctx, W - 16, 40);
+    // title
+    ctx.save();
+    ctx.translate(W / 2, 140);
+    ctx.rotate(-0.04);
+    const s = 1 + Math.sin(this.t * 3) * 0.02;
+    ctx.scale(s, s);
+    D.text(ctx, 'AD-VENTURE', 0, 0, 72, '#ffd23f', 'center', '#3b0764');
+    ctx.restore();
+    D.text(ctx, 'The games from the ads.', W / 2, 205, 24, '#fff');
+    D.text(ctx, 'Actually playable.', W / 2, 237, 24, '#7cf0a0');
+    // stamp
+    ctx.save();
+    ctx.translate(W - 82, 92);
+    ctx.rotate(0.25);
+    D.rr(ctx, -58, -18, 116, 36, 6);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ff2d55';
+    ctx.stroke();
+    D.text(ctx, 'NO FAKE!', 0, 1, 20, '#ff2d55', 'center', null);
+    ctx.restore();
+
+    for (const c of this.cards) this.drawCard(ctx, c);
+    D.button(ctx, this.shopBtn, this.t);
+    D.button(ctx, this.helpBtn, this.t);
+    Hud.iconBtn(ctx, this.soundBtn, Save.data.sound ? 'sound' : 'mute');
+  },
+  drawCard(ctx, c) {
+    const pr = this.pressed === c ? 4 : 0;
+    D.rr(ctx, c.x, c.y + 8, c.w, c.h, 24);
+    ctx.fillStyle = c.dark;
+    ctx.fill();
+    D.rr(ctx, c.x, c.y + pr, c.w, c.h, 24);
+    const g = ctx.createLinearGradient(0, c.y, 0, c.y + c.h);
+    g.addColorStop(0, c.color);
+    g.addColorStop(1, c.dark);
+    ctx.fillStyle = g;
+    ctx.fill();
+    const y = c.y + pr;
+    // icon area
+    ctx.save();
+    D.rr(ctx, c.x + 14, y + 14, 130, c.h - 28, 18);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fill();
+    ctx.clip();
+    this.drawIcon(ctx, c.id, c.x + 79, y + c.h / 2);
+    ctx.restore();
+    D.text(ctx, c.name, c.x + 165, y + 42, 34, '#fff', 'left');
+    D.text(ctx, c.desc, c.x + 165, y + 82, 18, '#fff', 'left', 'rgba(0,0,0,0.4)', 700);
+    const lv = Save.data.level[c.id];
+    D.rr(ctx, c.x + 165, y + 104, 150, 36, 18);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fill();
+    D.text(ctx, 'LEVEL ' + lv, c.x + 240, y + 123, 22, '#ffd23f');
+    // play triangle
+    ctx.beginPath();
+    const px = c.x + c.w - 50, py = y + c.h / 2;
+    ctx.arc(px, py, 26, 0, 7);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px - 8, py - 13); ctx.lineTo(px + 14, py); ctx.lineTo(px - 8, py + 13);
+    ctx.fillStyle = c.dark;
+    ctx.fill();
+  },
+  drawIcon(ctx, id, x, y) {
+    const t = this.t;
+    if (id === 'pin') {
+      ctx.fillStyle = '#ffd23f';
+      for (let i = 0; i < 14; i++) {
+        ctx.beginPath();
+        ctx.arc(x - 35 + (i % 7) * 11, y - 40 + Math.floor(i / 7) * 10, 5.5, 0, 7);
+        ctx.fill();
+      }
+      const off = (Math.sin(t * 2) + 1) * 10;
+      ctx.strokeStyle = '#d4d4d8'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x - 45 + off, y - 22); ctx.lineTo(x + 40 + off, y - 22); ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(x + 50 + off, y - 22, 8, 0, 7); ctx.stroke();
+      D.hero(ctx, x, y + 50, 0.6, Save.skin(), { scared: true });
+    } else if (id === 'runner') {
+      ctx.fillStyle = '#4ade80';
+      D.rr(ctx, x - 55, y - 48, 50, 38, 6); ctx.fill();
+      ctx.fillStyle = '#f87171';
+      D.rr(ctx, x + 5, y - 48, 50, 38, 6); ctx.fill();
+      D.text(ctx, 'x2', x - 30, y - 28, 22, '#fff');
+      D.text(ctx, '-5', x + 30, y - 28, 22, '#fff');
+      const sk = Save.skin();
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, r = 6 * Math.sqrt(i);
+        const ux = x + Math.cos(a) * r * 1.6, uy = y + 30 + Math.sin(a) * r * 0.7 + Math.abs(Math.sin(t * 10 + i)) * -3;
+        ctx.fillStyle = sk.body;
+        ctx.beginPath(); ctx.arc(ux, uy, 6, 0, 7); ctx.fill();
+        ctx.fillStyle = '#ffd7b0';
+        ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#6b5b95';
+      ctx.fillRect(x + 5, y - 55, 50, 110);
+      ctx.fillStyle = '#3b2f63';
+      ctx.fillRect(x + 9, y - 51, 42, 48);
+      ctx.fillRect(x + 9, y + 3, 42, 48);
+      D.goblin(ctx, x + 30, y - 6, 0.5, {});
+      D.goblin(ctx, x + 30, y + 49, 0.5, { color: '#a3e635' });
+      D.text(ctx, '25', x + 30, y - 40, 16, '#f87171');
+      D.text(ctx, '8', x + 30, y + 15, 16, '#4ade80');
+      D.hero(ctx, x - 28, y + 49, 0.6, Save.skin(), {});
+      D.text(ctx, '10', x - 28, y - 10, 18, '#7cf0a0');
+    }
+  },
+  down(x, y) {
+    for (const c of this.cards) if (D.hit(c, x, y)) this.pressed = c;
+    if (D.hit(this.shopBtn, x, y)) this.shopBtn.pressed = true;
+    if (D.hit(this.helpBtn, x, y)) this.helpBtn.pressed = true;
+  },
+  up(x, y) {
+    const p = this.pressed;
+    this.pressed = null;
+    const shop = this.shopBtn.pressed, help = this.helpBtn.pressed;
+    this.shopBtn.pressed = this.helpBtn.pressed = false;
+    if (p && D.hit(p, x, y)) {
+      Sfx.click();
+      const scene = { pin: PinScene, runner: RunnerScene, tower: TowerScene }[p.id];
+      Game.go(scene, Save.data.level[p.id]);
+      return;
+    }
+    if (shop && D.hit(this.shopBtn, x, y)) { Sfx.click(); Game.go(Shop); return; }
+    if (help && D.hit(this.helpBtn, x, y)) { Sfx.click(); Game.show(Help); return; }
+    if (D.hit(this.soundBtn, x, y)) {
+      Save.data.sound = !Save.data.sound;
+      Save.save();
+      Sfx.click();
+    }
+  },
+};
+
+// ---------- help ----------
+const Help = {
+  enter() {
+    this.ok = { x: W / 2 - 110, y: 790, w: 220, h: 74, label: 'GOT IT', size: 30 };
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.85)';
+    ctx.fillRect(0, 0, W, H);
+    D.rr(ctx, 30, 110, W - 60, 780, 28);
+    ctx.fillStyle = '#2d1b69';
+    ctx.fill();
+    D.text(ctx, 'HOW TO PLAY', W / 2, 160, 40, '#ffd23f');
+    const rows = [
+      ['PIN RESCUE', '#f59e0b', ['Tap pins to pull them out.', 'Gold to the hero = win. Lava = ouch.', 'Water + lava = stone. Lava kills goblins.']],
+      ['GATE RUSH', '#3b82f6', ['Drag left/right to steer your crowd.', 'Pick the better math gate.', 'Beat red squads and the boss at the end.']],
+      ['POWER TOWER', '#ef4444', ['Tap a room to fight what is inside.', 'You win if your power is BIGGER.', 'Take potions at the right moment!']],
+    ];
+    let y = 225;
+    for (const [title, col, lines] of rows) {
+      D.text(ctx, title, 60, y, 28, col, 'left');
+      y += 40;
+      for (const l of lines) {
+        D.text(ctx, '• ' + l, 66, y, 19, '#fff', 'left', null, 700);
+        y += 30;
+      }
+      y += 28;
+    }
+    D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 740, 19, '#7cf0a0', 'center', null, 700);
+    D.button(ctx, this.ok, Game.t);
+  },
+  down(x, y) { if (D.hit(this.ok, x, y)) this.ok.pressed = true; },
+  up(x, y) {
+    if (this.ok.pressed && D.hit(this.ok, x, y)) { Sfx.click(); Game.overlay = null; }
+    this.ok.pressed = false;
+  },
+};
+
+// ---------- shop ----------
+const Shop = {
+  enter() {
+    this.back = { x: 14, y: 16, w: 50, h: 50 };
+    this.t = 0;
+    this.msg = '';
+    this.msgT = 0;
+    this.items = SKINS.map((s, i) => ({
+      skin: s, x: 30 + (i % 3) * 163, y: 150 + Math.floor(i / 3) * 250, w: 150, h: 232,
+    }));
+    this.ups = [
+      { id: 'crowd', name: 'Bigger Crowd', desc: 'GATE RUSH: +2 starting runners', y: 680 },
+      { id: 'income', name: 'Fat Wallet', desc: 'All modes: +10% coins', y: 790 },
+    ];
+  },
+  upCost(id) {
+    const lv = Save.data.upgrades[id];
+    return Math.floor((id === 'crowd' ? 150 : 250) * Math.pow(1.6, lv));
+  },
+  update(dt) { this.t += dt; if (this.msgT > 0) this.msgT -= dt; },
+  draw(ctx) {
+    D.bg(ctx, '#3b1d6e', '#140b2e');
+    Hud.iconBtn(ctx, this.back, 'home');
+    D.text(ctx, 'SHOP', W / 2, 40, 40, '#ffd23f');
+    Hud.coins(ctx, W - 16, 40);
+    D.text(ctx, 'SKINS', 30, 118, 26, '#fff', 'left');
+    for (const it of this.items) {
+      const s = it.skin;
+      const owned = Save.data.skins.includes(s.id);
+      const on = Save.data.skin === s.id;
+      D.rr(ctx, it.x, it.y, it.w, it.h, 18);
+      ctx.fillStyle = on ? '#4c1d95' : '#2a1f5c';
+      ctx.fill();
+      if (on) { ctx.lineWidth = 4; ctx.strokeStyle = '#ffd23f'; ctx.stroke(); }
+      D.hero(ctx, it.x + it.w / 2, it.y + 140, 1.25, s, { bob: Math.sin(this.t * 3 + it.x) * 2, happy: on });
+      D.text(ctx, s.name, it.x + it.w / 2, it.y + 165, 22, '#fff');
+      const label = on ? 'EQUIPPED' : owned ? 'USE' : '';
+      if (label) {
+        D.text(ctx, label, it.x + it.w / 2, it.y + 205, 20, on ? '#ffd23f' : '#7cf0a0');
+      } else {
+        const can = Save.data.coins >= s.price;
+        D.coin(ctx, it.x + 38, it.y + 205, 11);
+        D.text(ctx, U.fmt(s.price), it.x + 56, it.y + 206, 22, can ? '#ffd23f' : '#999', 'left');
+      }
+    }
+    D.text(ctx, 'UPGRADES', 30, 650, 26, '#fff', 'left');
+    for (const u of this.ups) {
+      D.rr(ctx, 30, u.y, W - 60, 92, 18);
+      ctx.fillStyle = '#2a1f5c';
+      ctx.fill();
+      const lv = Save.data.upgrades[u.id];
+      D.text(ctx, `${u.name}  Lv ${lv}`, 50, u.y + 30, 24, '#fff', 'left');
+      D.text(ctx, u.desc, 50, u.y + 64, 17, '#c4b5fd', 'left', null, 700);
+      const cost = this.upCost(u.id);
+      u.btn = { x: W - 190, y: u.y + 16, w: 140, h: 58, label: U.fmt(cost), size: 24, disabled: Save.data.coins < cost, color: '#f59e0b', dark: '#b45309' };
+      D.button(ctx, u.btn, this.t);
+      D.coin(ctx, W - 172, u.y + 44, 10);
+    }
+    if (this.msgT > 0) {
+      ctx.globalAlpha = Math.min(1, this.msgT * 2);
+      D.text(ctx, this.msg, W / 2, 920, 26, '#ffd23f');
+      ctx.globalAlpha = 1;
+    }
+  },
+  flash(m) { this.msg = m; this.msgT = 1.6; },
+  down() {},
+  up(x, y) {
+    if (D.hit(this.back, x, y)) { Sfx.click(); Game.go(Home); return; }
+    for (const it of this.items) {
+      if (!D.hit(it, x, y)) continue;
+      const s = it.skin;
+      if (Save.data.skins.includes(s.id)) {
+        Save.data.skin = s.id;
+        Save.save();
+        Sfx.click();
+      } else if (Save.data.coins >= s.price) {
+        Save.data.coins -= s.price;
+        Save.data.skins.push(s.id);
+        Save.data.skin = s.id;
+        Save.save();
+        Sfx.win();
+        this.flash(s.name + ' unlocked!');
+      } else {
+        Sfx.hurt();
+        this.flash('Not enough coins. Go play!');
+      }
+    }
+    for (const u of this.ups) {
+      if (u.btn && D.hit(u.btn, x, y)) {
+        const cost = this.upCost(u.id);
+        if (Save.data.coins >= cost) {
+          Save.data.coins -= cost;
+          Save.data.upgrades[u.id]++;
+          Save.save();
+          Sfx.power();
+          this.flash(u.name + ' upgraded!');
+        } else {
+          Sfx.hurt();
+          this.flash('Not enough coins.');
+        }
+      }
+    }
+  },
+};
+
+// ---------- result popup (shared by all modes) ----------
+// opts: { win, mode, level, reward, title, reason, stats: [[label, value]], scene }
+const Result = {
+  enter(o) {
+    this.o = o;
+    this.t = 0;
+    this.shown = 0;
+    this.fx = [];
+    const by = 640;
+    if (o.win) {
+      Save.data.best[o.mode] = Math.max(Save.data.best[o.mode], o.level);
+      Save.data.level[o.mode] = o.level + 1;
+      Save.addCoins(o.reward);
+      Sfx.win();
+      this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: 'NEXT LEVEL', size: 34, pulse: true };
+      this.alt = { x: W / 2 - 100, y: by + 112, w: 200, h: 62, label: 'HOME', size: 24, color: '#6366f1', dark: '#4338ca' };
+      for (let i = 0; i < 40; i++) {
+        const cols = ['#ffd23f', '#ff2d55', '#34c759', '#3b82f6', '#a855f7'];
+        this.fx.push({ x: Math.random() * W, y: -20 - Math.random() * 300, vx: (Math.random() - 0.5) * 60, vy: 150 + Math.random() * 150, r: Math.random() * 6, c: cols[i % 5], s: 6 + Math.random() * 6 });
+      }
+    } else {
+      Sfx.lose();
+      const skipCost = 100 + o.level * 10;
+      this.skipCost = skipCost;
+      this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: 'TRY AGAIN', size: 34, pulse: true, color: '#f59e0b', dark: '#b45309' };
+      this.skip = { x: W / 2 - 150, y: by + 106, w: 300, h: 62, label: 'SKIP  ' + skipCost, size: 24, color: '#a855f7', dark: '#7e22ce', disabled: Save.data.coins < skipCost };
+      this.alt = { x: W / 2 - 100, y: by + 186, w: 200, h: 56, label: 'HOME', size: 22, color: '#6366f1', dark: '#4338ca' };
+    }
+  },
+  update(dt) {
+    this.t += dt;
+    if (this.o.win) this.shown = Math.min(this.o.reward, this.o.reward * U.ease(Math.min(1, (this.t - 0.4) / 1)));
+    for (const p of this.fx) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 4;
+      if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
+    }
+  },
+  draw(ctx) {
+    const k = U.ease(Math.min(1, this.t * 3));
+    ctx.fillStyle = `rgba(8,4,24,${0.7 * k})`;
+    ctx.fillRect(0, 0, W, H);
+    for (const p of this.fx) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.r);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(k, k);
+    ctx.translate(-W / 2, -H / 2);
+    const o = this.o;
+    D.rr(ctx, 40, 170, W - 80, 640, 30);
+    ctx.fillStyle = o.win ? '#1e3a8a' : '#4c0519';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = o.win ? '#ffd23f' : '#ff2d55';
+    ctx.stroke();
+    // ribbon
+    D.rr(ctx, 20, 150, W - 40, 90, 20);
+    ctx.fillStyle = o.win ? '#f59e0b' : '#e11d48';
+    ctx.fill();
+    D.text(ctx, o.title || (o.win ? 'LEVEL CLEAR!' : 'FAILED!'), W / 2, 196, 50, '#fff');
+    if (o.win) {
+      D.hero(ctx, W / 2, 420, 1.8, Save.skin(), { happy: true, cheer: Math.sin(this.t * 8) > 0, bob: -Math.abs(Math.sin(this.t * 8)) * 10 });
+      D.text(ctx, `Level ${o.level} complete`, W / 2, 470, 26, '#fff');
+      D.coin(ctx, W / 2 - 70, 540, 26);
+      D.text(ctx, '+' + Math.floor(this.shown), W / 2 - 34, 542, 48, '#ffd23f', 'left');
+      if (o.stats) {
+        let y = 595;
+        for (const [a, b] of o.stats) { D.text(ctx, `${a}: ${b}`, W / 2, y, 20, '#c7d2fe', 'center', null, 700); y += 24; }
+      }
+    } else {
+      D.hero(ctx, W / 2, 440, 1.8, Save.skin(), { dead: true });
+      D.text(ctx, o.reason || 'So close!', W / 2, 500, 28, '#fff');
+      D.text(ctx, 'Even the ad guy fails sometimes.', W / 2, 545, 19, '#fda4af', 'center', null, 700);
+    }
+    D.button(ctx, this.main, this.t);
+    if (this.skip) D.button(ctx, this.skip, this.t);
+    D.button(ctx, this.alt, this.t);
+    ctx.restore();
+  },
+  down(x, y) {
+    for (const b of [this.main, this.skip, this.alt]) if (b && D.hit(b, x, y)) b.pressed = true;
+  },
+  up(x, y) {
+    if (this.t < 0.4) return;
+    const o = this.o;
+    const go = b => b && b.pressed && D.hit(b, x, y);
+    if (go(this.main)) {
+      Sfx.click();
+      Game.go(o.scene, Save.data.level[o.mode]);
+    } else if (go(this.skip) && !this.skip.disabled) {
+      Save.data.coins -= this.skipCost;
+      Save.data.level[o.mode] = o.level + 1;
+      Save.save();
+      Sfx.click();
+      Game.go(o.scene, o.level + 1);
+    } else if (go(this.alt)) {
+      Sfx.click();
+      Game.go(Home);
+    }
+    for (const b of [this.main, this.skip, this.alt]) if (b) b.pressed = false;
+  },
+  key(k) {
+    if (k === 'Enter' || k === ' ') Game.go(this.o.scene, Save.data.level[this.o.mode]);
+  },
+};
+
+window.addEventListener('load', () => Game.init());
