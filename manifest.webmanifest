@@ -1,0 +1,17 @@
+{
+  "name": "AD-VENTURE: The Games From The Ads",
+  "short_name": "AD-VENTURE",
+  "description": "The games from the ads, actually playable.",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#120d26",
+  "theme_color": "#120d26",
+  "icons": [
+    { "src": "assets/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/pwa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

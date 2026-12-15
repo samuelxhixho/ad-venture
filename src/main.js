@@ -13,15 +13,22 @@ const Game = {
     this.ctx = this.canvas.getContext('2d');
     Save.load();
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
     this.resize();
+    // iOS Safari: no pinch / double-tap zoom, no rubber-band scroll
+    for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault());
+    document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    // iOS only lets audio start from touchend/click, so unlock on those too (pointerdown alone is not enough)
+    const unlock = () => Sfx.unlock();
+    for (const ev of ['touchend', 'click', 'pointerup', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
     const c = this.canvas;
     const pos = e => [(e.clientX - this.offX) / this.scale, (e.clientY - this.offY) / this.scale];
     c.addEventListener('pointerdown', e => {
       if (this.activePointer !== null && this.activePointer !== undefined && this.activePointer !== e.pointerId) return;
       this.activePointer = e.pointerId;
       this.swallowUp = false;
-      Sfx.init();
-      if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+      Sfx.unlock();
       if (Music.want && Music.song !== Music.want) Music.play(Music.want);
       c.setPointerCapture(e.pointerId);
       const [x, y] = pos(e);
@@ -68,9 +75,20 @@ const Game = {
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
     this.dpr = dpr;
-    this.scale = Math.min(w / W, h / H);
-    this.offX = (w - W * this.scale) / 2;
-    this.offY = (h - H * this.scale) / 2;
+    // keep the playfield inside the iPhone notch / home-bar safe area (all zero elsewhere)
+    const ins = this.safeInsets();
+    const aw = Math.max(1, w - ins.l - ins.r), ah = Math.max(1, h - ins.t - ins.b);
+    this.scale = Math.min(aw / W, ah / H);
+    this.offX = ins.l + (aw - W * this.scale) / 2;
+    this.offY = ins.t + (ah - H * this.scale) / 2;
+  },
+
+  safeInsets() {
+    const el = document.getElementById('safe');
+    if (!el || !window.getComputedStyle) return { t: 0, r: 0, b: 0, l: 0 };
+    const cs = getComputedStyle(el);
+    const n = v => parseFloat(v) || 0;
+    return { t: n(cs.paddingTop), r: n(cs.paddingRight), b: n(cs.paddingBottom), l: n(cs.paddingLeft) };
   },
 
   dispatch(kind, x, y) {

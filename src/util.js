@@ -370,6 +370,22 @@ const Sfx = {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     } catch (e) { this.ctx = null; }
   },
+  // Create/resume the audio context from a user gesture; plays one silent sample (iOS Safari needs that
+  // inside touchend/click). iOS also parks the context as 'interrupted' after calls or app switches.
+  unlock() {
+    this.init();
+    const c = this.ctx;
+    if (!c) return;
+    if (c.state !== 'running') { try { c.resume(); } catch (e) { /* ignore */ } }
+    if (!this.primed) {
+      try {
+        const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource();
+        s.buffer = b; s.connect(c.destination); s.start(0);
+        this.primed = true;
+      } catch (e) { /* ignore */ }
+    }
+    if (typeof Music !== 'undefined' && Music.want && Music.song !== Music.want) Music.play(Music.want);
+  },
   tone(freq, dur, type = 'square', vol = 0.12, slide = 0, delay = 0) {
     if (!this.ctx || !Save.data || !Save.data.sound) return;
     const c = this.ctx;

@@ -5,3 +5,4 @@ build/
 *.keystore
 android/build/
 *.jks
+_site/
