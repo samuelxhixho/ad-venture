@@ -934,6 +934,7 @@ const Result = {
     this.shown = 0;
     this.fx = [];
     this.skip = null;
+    this.flyers = [];
     const by = 640;
     const dl = Game.daily;
     o.daily = !!(dl && dl.mode === o.mode && dl.level === o.level);
@@ -973,6 +974,18 @@ const Result = {
   update(dt) {
     this.t += dt;
     if (this.o.win) this.shown = Math.min(this.o.reward, this.o.reward * U.ease(Math.min(1, (this.t - 0.4) / 1)));
+    // flying coins from the reward line to the coin counter
+    if (this.o.win && this.t > 0.4 && this.t < 1.3 && Math.random() < dt * 30) {
+      this.flyers = this.flyers || [];
+      this.flyers.push({ x: W / 2 - 70 + (Math.random() - 0.5) * 40, y: 540, t: 0 });
+    }
+    if (this.flyers) {
+      for (const f of this.flyers) {
+        f.t += dt * 1.6;
+        if (f.t >= 1 && !f.done) { f.done = true; Sfx.coin(); }
+      }
+      this.flyers = this.flyers.filter(f => f.t < 1);
+    }
     for (const p of this.fx) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 4;
       if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
@@ -1034,6 +1047,12 @@ const Result = {
     if (this.skip) D.button(ctx, this.skip, this.t);
     D.button(ctx, this.alt, this.t);
     ctx.restore();
+    Hud.coins(ctx, W - 16, 40);
+    for (const f of this.flyers || []) {
+      const e = U.easeInOut(f.t);
+      const x = U.lerp(f.x, W - 90, e), y = U.lerp(f.y, 40, e) - Math.sin(e * Math.PI) * 80;
+      D.coin(ctx, x, y, 12);
+    }
   },
   down(x, y) {
     for (const b of [this.main, this.skip, this.alt]) if (b && D.hit(b, x, y)) b.pressed = true;
