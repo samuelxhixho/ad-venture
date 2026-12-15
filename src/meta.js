@@ -1,0 +1,258 @@
+// Meta features: stats, achievements (+toasts), daily lucky wheel.
+'use strict';
+
+const ACHIEVEMENTS = [
+  { id: 'first_win', name: 'Not Fake!', desc: 'Win your first level', reward: 50, test: s => s.wins >= 1 },
+  { id: 'fail_10', name: 'Just Like the Ad', desc: 'Fail 10 times', reward: 100, test: s => s.losses >= 10 },
+  { id: 'pin_5', name: 'Pin Puller', desc: 'Reach Pin Rescue level 5', reward: 100, test: (s, d) => d.level.pin >= 5 },
+  { id: 'pin_11', name: 'Master of Pins', desc: 'Beat all 10 pin levels', reward: 300, test: (s, d) => d.level.pin >= 11 },
+  { id: 'runner_5', name: 'Gatekeeper', desc: 'Reach Gate Rush level 5', reward: 100, test: (s, d) => d.level.runner >= 5 },
+  { id: 'runner_15', name: 'Marathon', desc: 'Reach Gate Rush level 15', reward: 300, test: (s, d) => d.level.runner >= 15 },
+  { id: 'army_500', name: 'Small Country', desc: 'Reach the stairs with 500+ runners', reward: 250, test: s => s.bestArmy >= 500 },
+  { id: 'tower_5', name: 'Climber', desc: 'Reach Power Tower level 5', reward: 100, test: (s, d) => d.level.tower >= 5 },
+  { id: 'tower_15', name: 'Skyscraper', desc: 'Reach Power Tower level 15', reward: 300, test: (s, d) => d.level.tower >= 15 },
+  { id: 'power_1m', name: 'Over 9000 (x111)', desc: 'Reach 1,000,000 power', reward: 400, test: s => s.bestPower >= 1e6 },
+  { id: 'doodle_5', name: 'Bee Keeper', desc: 'Reach Doodle Shield level 5', reward: 100, test: (s, d) => d.level.doodle >= 5 },
+  { id: 'doodle_11', name: 'Picasso', desc: 'Beat all 10 doodle levels', reward: 300, test: (s, d) => d.level.doodle >= 11 },
+  { id: 'sort_5', name: 'Tidy', desc: 'Reach Color Sort level 5', reward: 100, test: (s, d) => d.level.sort >= 5 },
+  { id: 'sort_20', name: 'Chemist', desc: 'Reach Color Sort level 20', reward: 400, test: (s, d) => d.level.sort >= 20 },
+  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in all 5 modes', reward: 250, test: s => ['pin', 'runner', 'tower', 'doodle', 'sort'].every(m => (s.modeWins[m] || 0) > 0) },
+  { id: 'stars_10', name: 'Star Struck', desc: 'Get 3 stars 10 times', reward: 200, test: s => s.threeStars >= 10 },
+  { id: 'rich_1k', name: 'Pocket Money', desc: 'Hold 1,000 coins', reward: 100, test: (s, d) => d.coins >= 1000 },
+  { id: 'earn_10k', name: 'Tycoon', desc: 'Earn 10,000 coins in total', reward: 500, test: s => s.earned >= 10000 },
+  { id: 'skins_3', name: 'Dress Up', desc: 'Own 3 skins', reward: 150, test: (s, d) => d.skins.length >= 3 },
+  { id: 'skins_all', name: 'Fashion Icon', desc: 'Own every skin', reward: 1000, test: (s, d) => d.skins.length >= SKINS.length },
+  { id: 'spin_7', name: 'Lucky Seven', desc: 'Spin the wheel 7 times', reward: 200, test: s => s.spins >= 7 },
+  { id: 'wins_50', name: 'Veteran', desc: 'Win 50 levels', reward: 500, test: s => s.wins >= 50 },
+];
+
+const Meta = {
+  toasts: [],
+
+  stats() {
+    const d = Save.data;
+    d.stats = Object.assign({ wins: 0, losses: 0, earned: 0, modeWins: {}, threeStars: 0, bestArmy: 0, bestPower: 0, spins: 0, playTime: 0 }, d.stats || {});
+    d.achievements = d.achievements || {};
+    return d.stats;
+  },
+
+  // Called by the result popup and other places.
+  event(type, o = {}) {
+    const s = this.stats();
+    if (type === 'win') {
+      s.wins++;
+      s.modeWins[o.mode] = (s.modeWins[o.mode] || 0) + 1;
+      if (o.stars === 3) s.threeStars++;
+    } else if (type === 'lose') s.losses++;
+    else if (type === 'earn') s.earned += o.amount;
+    else if (type === 'army') s.bestArmy = Math.max(s.bestArmy, o.n);
+    else if (type === 'power') s.bestPower = Math.max(s.bestPower, o.n);
+    else if (type === 'spin') s.spins++;
+    this.check();
+    Save.save();
+  },
+
+  check() {
+    const s = this.stats();
+    const d = Save.data;
+    for (const a of ACHIEVEMENTS) {
+      if (d.achievements[a.id]) continue;
+      let ok = false;
+      try { ok = a.test(s, d); } catch (e) { ok = false; }
+      if (ok) {
+        d.achievements[a.id] = Date.now();
+        d.coins += a.reward;
+        this.toast('🏆 ' + a.name, '+' + a.reward + ' coins');
+        Sfx.power();
+      }
+    }
+  },
+
+  unlockedCount() {
+    this.stats();
+    return ACHIEVEMENTS.filter(a => Save.data.achievements[a.id]).length;
+  },
+
+  toast(title, sub) {
+    this.toasts.push({ title, sub, t: 0 });
+  },
+
+  update(dt) {
+    if (this.toasts.length) {
+      const t = this.toasts[0];
+      t.t += dt;
+      if (t.t > 2.6) this.toasts.shift();
+    }
+    const s = Save.data && Save.data.stats;
+    if (s) s.playTime += dt;
+  },
+
+  draw(ctx) {
+    if (!this.toasts.length) return;
+    const t = this.toasts[0];
+    const k = t.t < 0.3 ? U.ease(t.t / 0.3) : t.t > 2.3 ? 1 - (t.t - 2.3) / 0.3 : 1;
+    const y = -80 + k * 180;
+    D.rr(ctx, 40, y - 40, W - 80, 80, 20);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#78350f';
+    ctx.stroke();
+    D.text(ctx, t.title, W / 2, y - 12, 26, '#fff', 'center', '#78350f');
+    D.text(ctx, t.sub, W / 2, y + 20, 20, '#78350f', 'center', null, 800);
+  },
+
+  today() {
+    const d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  },
+  canSpin() { return Save.data.lastSpin !== this.today(); },
+};
+
+// ---------- achievements list ----------
+const Trophies = {
+  enter() {
+    this.close = { x: W / 2 - 110, y: 868, w: 220, h: 64, label: 'CLOSE', size: 28 };
+  },
+  draw(ctx) {
+    Meta.stats();
+    ctx.fillStyle = 'rgba(8,4,24,0.92)';
+    ctx.fillRect(0, 0, W, H);
+    D.text(ctx, 'ACHIEVEMENTS', W / 2, 50, 38, '#ffd23f');
+    D.text(ctx, `${Meta.unlockedCount()} / ${ACHIEVEMENTS.length} unlocked`, W / 2, 88, 18, '#c4b5fd', 'center', null, 800);
+    let y = 112;
+    for (const a of ACHIEVEMENTS) {
+      const got = !!Save.data.achievements[a.id];
+      D.rr(ctx, 24, y, W - 48, 29, 10);
+      ctx.fillStyle = got ? '#4c1d95' : '#1e1b3a';
+      ctx.fill();
+      D.text(ctx, got ? '🏆' : '🔒', 44, y + 16, 16, '#fff', 'center', null);
+      D.text(ctx, a.name, 64, y + 15, 16, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
+      D.text(ctx, a.desc, 228, y + 15, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
+      D.text(ctx, '+' + a.reward, W - 36, y + 16, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
+      y += 32;
+    }
+    const s = Save.data.stats;
+    const mins = Math.floor(s.playTime / 60);
+    D.text(ctx, `Wins ${s.wins} · Fails ${s.losses} · Earned ${U.fmt(s.earned)} · ${mins} min played`, W / 2, 870 - 22, 15, '#a5b4fc', 'center', null, 800);
+    D.button(ctx, this.close, Game.t);
+  },
+  down(x, y) { if (D.hit(this.close, x, y)) this.close.pressed = true; },
+  up(x, y) {
+    if (this.close.pressed && D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
+    this.close.pressed = false;
+  },
+};
+
+// ---------- daily lucky wheel ----------
+const WHEEL_PRIZES = [
+  { v: 50, w: 22, c: '#ef4444' }, { v: 100, w: 20, c: '#f97316' }, { v: 75, w: 20, c: '#facc15' },
+  { v: 250, w: 9, c: '#22c55e' }, { v: 50, w: 22, c: '#06b6d4' }, { v: 150, w: 14, c: '#3b82f6' },
+  { v: 500, w: 4, c: '#a855f7' }, { v: 1000, w: 1.5, c: '#ec4899' },
+];
+
+const Wheel = {
+  enter() {
+    this.angle = 0;
+    this.spinning = false;
+    this.done = false;
+    this.prize = null;
+    this.t = 0;
+    this.btn = { x: W / 2 - 130, y: 760, w: 260, h: 80, label: 'SPIN!', size: 34, pulse: true, color: '#f59e0b', dark: '#b45309' };
+    this.close = { x: W / 2 - 90, y: 860, w: 180, h: 56, label: 'CLOSE', size: 22, color: '#6366f1', dark: '#4338ca' };
+    this.lastTick = 0;
+  },
+  update(dt) {
+    this.t += dt;
+    if (this.spinning) {
+      this.st += dt;
+      const k = Math.min(1, this.st / this.dur);
+      this.angle = this.from + (this.to - this.from) * U.ease(k);
+      const seg = Math.floor((this.angle / (Math.PI * 2)) * WHEEL_PRIZES.length);
+      if (seg !== this.lastTick) { this.lastTick = seg; Sfx.tone(900, 0.03, 'square', 0.04); }
+      if (k >= 1) {
+        this.spinning = false;
+        this.done = true;
+        const p = WHEEL_PRIZES[this.prize];
+        Save.data.lastSpin = Meta.today();
+        Save.addCoins(p.v);
+        Meta.event('earn', { amount: p.v });
+        Meta.event('spin');
+        Sfx.win();
+        Game.shake(6, 0.3);
+      }
+    }
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.88)';
+    ctx.fillRect(0, 0, W, H);
+    D.text(ctx, 'LUCKY WHEEL', W / 2, 150, 46, '#ffd23f');
+    D.text(ctx, 'One free spin every day', W / 2, 195, 20, '#c4b5fd', 'center', null, 800);
+    const cx = W / 2, cy = 470, R = 210;
+    const n = WHEEL_PRIZES.length, seg = (Math.PI * 2) / n;
+    // lights
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      ctx.fillStyle = (i + Math.floor(this.t * 6)) % 2 ? '#fde047' : '#f59e0b';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 18), 6, 0, 7); ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-this.angle);
+    for (let i = 0; i < n; i++) {
+      const p = WHEEL_PRIZES[i];
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R, -Math.PI / 2 + i * seg - seg / 2, -Math.PI / 2 + i * seg + seg / 2);
+      ctx.closePath();
+      ctx.fillStyle = p.c;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.save();
+      ctx.rotate(i * seg);
+      D.text(ctx, String(p.v), 0, -R * 0.68, p.v >= 1000 ? 30 : 34, '#fff', 'center', 'rgba(0,0,0,0.45)');
+      D.coin(ctx, 0, -R * 0.4, 13);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, 34, 0, 7);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = '#f59e0b'; ctx.stroke();
+    // pointer
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#1b1440';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(cx - 22, cy - R - 30); ctx.lineTo(cx + 22, cy - R - 30); ctx.lineTo(cx, cy - R + 18); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    if (this.done) {
+      const p = WHEEL_PRIZES[this.prize];
+      D.text(ctx, 'YOU WON ' + p.v + '!', W / 2, 735, 40, '#7cf0a0');
+    } else {
+      this.btn.disabled = this.spinning || !Meta.canSpin();
+      this.btn.label = Meta.canSpin() ? 'SPIN!' : 'COME BACK TOMORROW';
+      this.btn.size = Meta.canSpin() ? 34 : 18;
+      D.button(ctx, this.btn, this.t);
+    }
+    if (!this.spinning) D.button(ctx, this.close, this.t);
+  },
+  down(x, y) {
+    if (!this.spinning && !this.done && D.hit(this.btn, x, y) && Meta.canSpin()) {
+      // weighted pick
+      const total = WHEEL_PRIZES.reduce((a, p) => a + p.w, 0);
+      let r = Math.random() * total;
+      let i = 0;
+      for (; i < WHEEL_PRIZES.length - 1; i++) { r -= WHEEL_PRIZES[i].w; if (r <= 0) break; }
+      this.prize = i;
+      const seg = (Math.PI * 2) / WHEEL_PRIZES.length;
+      this.from = this.angle % (Math.PI * 2);
+      this.to = Math.PI * 2 * 6 + i * seg + (Math.random() - 0.5) * seg * 0.6;
+      this.st = 0;
+      this.dur = 4.2;
+      this.spinning = true;
+      Sfx.click();
+    }
+    if (!this.spinning && D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
+  },
+};

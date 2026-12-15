@@ -297,6 +297,8 @@ const Save = {
       skin: 'rookie',
       upgrades: { crowd: 0, income: 0 },
       sound: true,
+      music: true,
+      vibrate: true,
       seenIntro: false,
     };
   },
@@ -373,11 +375,12 @@ const Sfx = {
     fn();
   },
   click() { this.tone(660, 0.06, 'square', 0.08); },
-  pin() { this.tone(300, 0.18, 'sawtooth', 0.1, 500); },
+  pin() { this.tone(300, 0.18, 'sawtooth', 0.1, 500); if (typeof buzz === 'function') buzz(15); },
   coin() { this.limited('coin', 45, () => this.tone(1200 + Math.random() * 400, 0.08, 'square', 0.05)); },
   hiss() { this.limited('hiss', 90, () => this.noise(0.15, 0.08)); },
-  hurt() { this.tone(200, 0.3, 'sawtooth', 0.15, -150); },
+  hurt() { this.tone(200, 0.3, 'sawtooth', 0.15, -150); if (typeof buzz === 'function') buzz(90); },
   win() {
+    if (typeof buzz === 'function') buzz([30, 40, 30]);
     [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, 'square', 0.09, 0, i * 0.1));
   },
   lose() {

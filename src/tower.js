@@ -130,6 +130,7 @@ const TowerScene = (() => {
       const reward = Math.floor((40 + this.levelNo * 10 + Math.min(Math.log10(this.power + 1) * 30, 200)) * Save.incomeMult());
       Game.show(Result, {
         win, mode: 'tower', level: this.levelNo, reward, scene: TowerScene, reason: this.reason,
+        power: this.power,
         stats: win ? [['Final power', U.fmt(this.power)]] : null,
       });
     },

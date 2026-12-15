@@ -293,6 +293,7 @@ const RunnerScene = (() => {
       const reward = Math.floor(base * this.mult * Save.incomeMult());
       Game.show(Result, {
         win, mode: 'runner', level: this.levelNo, reward, scene: RunnerScene, reason: this.reason,
+        army: win ? this.stairsN : 0,
         stats: win ? [['Survivors', U.fmt(this.stairsN || 0)], ['Stairs bonus', 'x' + this.mult.toFixed(1)]] : null,
       });
     },

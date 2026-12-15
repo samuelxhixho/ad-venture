@@ -19,6 +19,7 @@ const Game = {
     c.addEventListener('pointerdown', e => {
       Sfx.init();
       if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+      if (Music.want && Music.song !== Music.want) Music.play(Music.want);
       c.setPointerCapture(e.pointerId);
       const [x, y] = pos(e);
       this.dispatch('down', x, y);
@@ -63,6 +64,7 @@ const Game = {
     this.overlay = null;
     this.scene = scene;
     this.fade = 1;
+    Music.play(scene.music || 'play');
     if (scene.enter) scene.enter(arg);
   },
 
@@ -80,6 +82,7 @@ const Game = {
     this.t += dt;
     if (this.scene && this.scene.update) this.scene.update(dt, !!this.overlay);
     if (this.overlay && this.overlay.update) this.overlay.update(dt);
+    Meta.update(dt);
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#120d26';
@@ -99,6 +102,7 @@ const Game = {
     ctx.clip();
     if (this.scene && this.scene.draw) this.scene.draw(ctx);
     if (this.overlay && this.overlay.draw) this.overlay.draw(ctx);
+    Meta.draw(ctx);
     if (this.fade > 0) {
       ctx.fillStyle = `rgba(18,13,38,${this.fade})`;
       ctx.fillRect(0, 0, W, H);
@@ -149,6 +153,16 @@ const Hud = {
       ctx.beginPath();
       ctx.moveTo(cx + 2, cy - 16); ctx.lineTo(cx + 9, cy - 10); ctx.lineTo(cx + 1, cy - 5);
       ctx.fill();
+    } else if (icon === 'gear') {
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 7); ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * 11, cy + Math.sin(a) * 11);
+        ctx.lineTo(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16);
+        ctx.stroke();
+      }
     } else if (icon === 'sound' || icon === 'mute') {
       ctx.beginPath();
       ctx.moveTo(cx - 12, cy - 5); ctx.lineTo(cx - 6, cy - 5); ctx.lineTo(cx + 2, cy - 12);
@@ -214,10 +228,13 @@ const MODES = [
 const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene });
 
 const Home = {
+  music: 'menu',
   enter() {
     this.cards = MODES.map((m, i) => ({ ...m, x: 30, y: 258 + i * 116, w: W - 60, h: 106 }));
     this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
     this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
+    this.wheelBtn = { x: 14, y: 16, w: 56, h: 56 };
+    this.trophyBtn = { x: 80, y: 16, w: 56, h: 56 };
     this.helpBtn = { x: 285, y: 852, w: 140, h: 70, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
     this.pressed = null;
     this.t = 0;
@@ -233,6 +250,7 @@ const Home = {
     }
     ctx.globalAlpha = 1;
     Hud.coins(ctx, W - 16, 40);
+    this.drawTopButtons(ctx);
     // title
     ctx.save();
     ctx.translate(W / 2, 140);
@@ -257,7 +275,40 @@ const Home = {
     for (const c of this.cards) this.drawCard(ctx, c);
     D.button(ctx, this.shopBtn, this.t);
     D.button(ctx, this.helpBtn, this.t);
-    Hud.iconBtn(ctx, this.soundBtn, Save.data.sound ? 'sound' : 'mute');
+    Hud.iconBtn(ctx, this.soundBtn, 'gear');
+  },
+  drawTopButtons(ctx) {
+    const w = this.wheelBtn, tr = this.trophyBtn;
+    // wheel
+    const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.t * (Meta.canSpin() ? 2 : 0.3));
+    const cols = ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#f97316'];
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 26, (i / 6) * Math.PI * 2, ((i + 1) / 6) * Math.PI * 2);
+      ctx.fillStyle = cols[i]; ctx.fill();
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+    if (Meta.canSpin()) {
+      D.rr(ctx, cx - 26, cy + 18, 52, 20, 10);
+      ctx.fillStyle = '#ff2d55'; ctx.fill();
+      D.text(ctx, 'FREE', cx, cy + 29, 13, '#fff', 'center', null);
+    }
+    // trophy
+    const tx = tr.x + tr.w / 2, ty = tr.y + tr.h / 2;
+    ctx.beginPath(); ctx.arc(tx, ty, 27, 0, 7); ctx.fillStyle = '#5b4bb7'; ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.moveTo(tx - 13, ty - 14); ctx.lineTo(tx + 13, ty - 14); ctx.lineTo(tx + 9, ty + 2); ctx.lineTo(tx - 9, ty + 2); ctx.closePath(); ctx.fill();
+    ctx.fillRect(tx - 3, ty + 2, 6, 8);
+    ctx.fillRect(tx - 10, ty + 10, 20, 5);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(tx - 13, ty - 7, 5, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx + 13, ty - 7, 5, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+    D.text(ctx, Meta.unlockedCount() + '/' + ACHIEVEMENTS.length, tx, ty + 34, 13, '#fff', 'center', '#1b1440');
   },
   drawCard(ctx, c) {
     const pr = this.pressed === c ? 4 : 0;
@@ -384,11 +435,77 @@ const Home = {
     }
     if (shop && D.hit(this.shopBtn, x, y)) { Sfx.click(); Game.go(Shop); return; }
     if (help && D.hit(this.helpBtn, x, y)) { Sfx.click(); Game.show(Help); return; }
-    if (D.hit(this.soundBtn, x, y)) {
-      Save.data.sound = !Save.data.sound;
-      Save.save();
-      Sfx.click();
+    if (D.hit(this.soundBtn, x, y)) { Sfx.click(); Game.show(Settings); }
+    if (D.hit(this.wheelBtn, x, y)) { Sfx.click(); Game.show(Wheel); }
+    if (D.hit(this.trophyBtn, x, y)) { Sfx.click(); Game.show(Trophies); }
+  },
+};
+
+// ---------- settings ----------
+const Settings = {
+  enter() {
+    this.confirmReset = false;
+    this.rows = [
+      { key: 'sound', label: 'Sound effects' },
+      { key: 'music', label: 'Music' },
+      { key: 'vibrate', label: 'Vibration' },
+    ];
+    this.rows.forEach((r, i) => { r.y = 300 + i * 90; });
+    this.reset = { x: W / 2 - 140, y: 590, w: 280, h: 64, label: 'RESET PROGRESS', size: 22, color: '#e11d48', dark: '#9f1239' };
+    this.close = { x: W / 2 - 110, y: 760, w: 220, h: 72, label: 'CLOSE', size: 30 };
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.85)';
+    ctx.fillRect(0, 0, W, H);
+    D.rr(ctx, 40, 170, W - 80, 700, 28);
+    ctx.fillStyle = '#2d1b69';
+    ctx.fill();
+    D.text(ctx, 'SETTINGS', W / 2, 225, 42, '#ffd23f');
+    for (const r of this.rows) {
+      const on = Save.data[r.key] !== false;
+      D.text(ctx, r.label, 80, r.y, 26, '#fff', 'left');
+      const sx = W - 170, sy = r.y - 22;
+      D.rr(ctx, sx, sy, 92, 44, 22);
+      ctx.fillStyle = on ? '#34c759' : '#475569';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(on ? sx + 70 : sx + 22, r.y, 18, 0, 7);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      r.hit = { x: 60, y: sy - 10, w: W - 120, h: 64 };
     }
+    this.reset.label = this.confirmReset ? 'TAP AGAIN TO RESET' : 'RESET PROGRESS';
+    D.button(ctx, this.reset, Game.t);
+    D.text(ctx, 'Coins, levels and skins are saved on this device.', W / 2, 690, 16, '#c4b5fd', 'center', null, 700);
+    D.text(ctx, 'AD-VENTURE v' + (window.APP_VERSION || '1.0'), W / 2, 715, 16, '#8b7fc7', 'center', null, 700);
+    D.button(ctx, this.close, Game.t);
+  },
+  down(x, y) {
+    for (const b of [this.reset, this.close]) if (D.hit(b, x, y)) b.pressed = true;
+  },
+  up(x, y) {
+    for (const r of this.rows) {
+      if (D.hit(r.hit, x, y)) {
+        Save.data[r.key] = Save.data[r.key] === false;
+        Save.save();
+        Music.applyVolume();
+        Sfx.click();
+        if (r.key === 'vibrate') buzz(40);
+      }
+    }
+    if (this.reset.pressed && D.hit(this.reset, x, y)) {
+      if (this.confirmReset) {
+        Save.data = Save.defaults();
+        Save.save();
+        Sfx.lose();
+        Game.go(Home);
+      } else {
+        this.confirmReset = true;
+        Sfx.click();
+      }
+    }
+    if (this.close.pressed && D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
+    this.reset.pressed = this.close.pressed = false;
   },
 };
 
@@ -433,6 +550,7 @@ const Help = {
 
 // ---------- shop ----------
 const Shop = {
+  music: 'menu',
   enter() {
     this.back = { x: 14, y: 16, w: 50, h: 50 };
     this.t = 0;
@@ -511,6 +629,7 @@ const Shop = {
         Save.data.skins.push(s.id);
         Save.data.skin = s.id;
         Save.save();
+        Meta.check();
         Sfx.win();
         this.flash(s.name + ' unlocked!');
       } else {
@@ -546,9 +665,13 @@ const Result = {
     this.fx = [];
     const by = 640;
     if (o.win) {
-      Save.data.best[o.mode] = Math.max(Save.data.best[o.mode], o.level);
-      Save.data.level[o.mode] = o.level + 1;
+      Save.data.best[o.mode] = Math.max(Save.data.best[o.mode] || 0, o.level);
+      Save.data.level[o.mode] = Math.max(Save.data.level[o.mode] || 1, o.level + 1);
       Save.addCoins(o.reward);
+      if (o.army) Meta.event('army', { n: o.army });
+      if (o.power) Meta.event('power', { n: o.power });
+      Meta.event('earn', { amount: o.reward });
+      Meta.event('win', { mode: o.mode, stars: o.stars });
       Sfx.win();
       this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: 'NEXT LEVEL', size: 34, pulse: true };
       this.alt = { x: W / 2 - 100, y: by + 112, w: 200, h: 62, label: 'HOME', size: 24, color: '#6366f1', dark: '#4338ca' };
@@ -558,6 +681,7 @@ const Result = {
       }
     } else {
       Sfx.lose();
+      Meta.event('lose', { mode: o.mode });
       const skipCost = 100 + o.level * 10;
       this.skipCost = skipCost;
       this.main = { x: W / 2 - 150, y: by, w: 300, h: 86, label: 'TRY AGAIN', size: 34, pulse: true, color: '#f59e0b', dark: '#b45309' };

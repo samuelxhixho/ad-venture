@@ -4,6 +4,8 @@
     android:versionCode="1"
     android:versionName="1.0.0">
 
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:label="AD-VENTURE"
         android:icon="@mipmap/ic_launcher"
