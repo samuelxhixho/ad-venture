@@ -34,7 +34,12 @@ const RunnerScene = (() => {
       this.floats = [];
       this.battle = null;
       this.tick = 0;
-      this.boss = { hp: this.L.bossHp, max: this.L.bossHp, z: this.L.bossZ, hit: 0, dead: false, deadT: 0 };
+      const BOSSES = [
+        { name: 'GOBLIN KING', color: '#a855f7' }, { name: 'SWAMP OGRE', color: '#65a30d' },
+        { name: 'FIRE BRUTE', color: '#ea580c' }, { name: 'ICE TITAN', color: '#38bdf8' }, { name: 'SHADOW LORD', color: '#334155' },
+      ];
+      const bt = BOSSES[(this.levelNo - 1) % BOSSES.length];
+      this.boss = { hp: this.L.bossHp, max: this.L.bossHp, z: this.L.bossZ, hit: 0, dead: false, deadT: 0, name: bt.name, color: bt.color };
       this.steps = [];
       for (let i = 0; i < 20; i++) {
         this.steps.push({ z: this.L.stairsZ + i * 46, h: (i + 1) * 14, mult: +(1 + (i + 1) * 0.1).toFixed(1) });
@@ -619,7 +624,7 @@ const RunnerScene = (() => {
       ctx.save();
       ctx.globalAlpha = b.dead ? 1 - b.deadT / 0.8 : 1;
       const s = p.s * 4.2 * (b.hit > 0 ? 0.95 : 1);
-      D.goblin(ctx, p.x, p.y, s, { color: '#a855f7', dead: b.dead, swing: -0.5 + Math.sin(this.t * 6) * 0.6 });
+      D.goblin(ctx, p.x, p.y, s, { color: b.color, dead: b.dead, swing: -0.5 + Math.sin(this.t * 6) * 0.6 });
       // crown
       ctx.fillStyle = '#facc15';
       const cy = p.y - 60 * s, cw = 14 * s;
@@ -628,7 +633,10 @@ const RunnerScene = (() => {
       ctx.lineTo(p.x, cy - 14 * s); ctx.lineTo(p.x + cw / 2, cy - 6 * s); ctx.lineTo(p.x + cw, cy - 12 * s); ctx.lineTo(p.x + cw, cy);
       ctx.fill();
       ctx.restore();
-      if (!b.dead) this.bubble(ctx, p.x, p.y - 90 * s, p.s * 1.3, 'BOSS ' + U.fmt(b.hp), '#7e22ce');
+      if (!b.dead) {
+        this.bubble(ctx, p.x, p.y - 90 * s, p.s * 1.3, U.fmt(b.hp), '#7e22ce');
+        D.text(ctx, b.name, p.x, p.y - 90 * s - 40 * p.s, Math.max(10, 26 * p.s), '#fff', 'center', '#1b1440');
+      }
     },
 
     drawStep(ctx, st, i) {
