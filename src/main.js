@@ -270,8 +270,9 @@ const MODES = [
   { id: 'sort', name: 'COLOR SORT', desc: 'Pour until every tube matches.', color: '#06b6d4', dark: '#0e7490' },
   { id: 'jam', name: 'JAM BUSTER', desc: 'Tap cars out of the jam.', color: '#f43f5e', dark: '#be123c' },
   { id: 'merge', name: 'MERGE ARMY', desc: 'Merge soldiers. Crush the horde.', color: '#84cc16', dark: '#4d7c0f' },
+  { id: 'hole', name: 'HUNGRY HOLE', desc: 'Swallow it all. Grow bigger.', color: '#64748b', dark: '#334155' },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene });
 
 const Home = {
   music: 'menu',
@@ -429,6 +430,14 @@ const Home = {
         ctx.fillStyle = '#ffd7b0';
         ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
       }
+    } else if (id === 'hole') {
+      const r = 36 + Math.sin(t * 2) * 6;
+      ctx.fillStyle = '#000';
+      ctx.beginPath(); ctx.arc(x, y + 10, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = Save.skin().body; ctx.lineWidth = 5; ctx.stroke();
+      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x - 60, y - 30, 14, 0, 7); ctx.fill();
+      ctx.fillStyle = '#b45309'; ctx.fillRect(x + 45, y - 50, 30, 30);
+      ctx.fillStyle = '#16a34a'; ctx.beginPath(); ctx.arc(x + 70, y + 40, 18, 0, 7); ctx.fill();
     } else if (id === 'merge') {
       D.hero(ctx, x - 50, y + 50, 0.7, Save.skin(), {});
       D.hero(ctx, x + 50, y + 50, 0.7, Save.skin(), {});
@@ -513,6 +522,7 @@ const MODE_TIPS = {
   tower: ['Beat the smallest enemy first.', 'Multiply potions are better later.', 'Take traps early, while they hurt less.'],
   doodle: ['Use walls to save ink.', 'Bees go around. Close every gap.', 'Less ink = more stars.'],
   sort: ['Use empty tubes wisely.', 'Undo is free. Use it.', 'Finish one color at a time.'],
+  hole: ['Eat the small stuff first.', 'Big things wobble when you are too small.', 'Faster = more stars.'],
   merge: ['Merged units are 2.2x stronger.', 'Swords in front, archers behind.', 'Leftover gold becomes coins.'],
   jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
 };
@@ -782,11 +792,12 @@ const Help = {
       ['COLOR SORT', '#06b6d4', ['Tap a tube, then where to pour.']],
       ['JAM BUSTER', '#f43f5e', ['Tap a car: it drives where it points.']],
       ['MERGE ARMY', '#84cc16', ['Buy, drag equal units together, FIGHT!']],
+      ['HUNGRY HOLE', '#94a3b8', ['Drag the hole. Eat what fits. Eat it ALL.']],
     ];
-    let y = 200;
+    let y = 196;
     for (const [title, col, lines] of rows) {
-      D.text(ctx, title, 60, y, 28, col, 'left');
-      y += 40;
+      D.text(ctx, title, 60, y, 24, col, 'left');
+      y += 30;
       for (const l of lines) {
         D.text(ctx, '• ' + l, 66, y, 19, '#fff', 'left', null, 700);
         y += 25;

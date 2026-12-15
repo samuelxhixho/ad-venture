@@ -321,8 +321,8 @@ const Save = {
   defaults() {
     return {
       coins: 0,
-      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1, jam: 1, merge: 1 }, // next level to play
-      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0, jam: 0, merge: 0 },  // highest cleared
+      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1, jam: 1, merge: 1, hole: 1 }, // next level to play
+      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0, jam: 0, merge: 0, hole: 0 },  // highest cleared
       stars: {},
       skins: ['rookie'],
       skin: 'rookie',
