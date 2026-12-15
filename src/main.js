@@ -933,6 +933,7 @@ const Result = {
     this.t = 0;
     this.shown = 0;
     this.fx = [];
+    this.skip = null;
     const by = 640;
     const dl = Game.daily;
     o.daily = !!(dl && dl.mode === o.mode && dl.level === o.level);
