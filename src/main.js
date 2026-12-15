@@ -577,6 +577,9 @@ const ModeHub = {
     const cur = Save.data.level[this.mode] || 1;
     const maxPage = Math.floor((cur - 1) / this.per);
     D.text(ctx, 'LEVELS', 40, 370, 24, '#fff', 'left');
+    const allStars = Save.data.stars || {};
+    const starSum = Object.keys(allStars).filter(k => k.startsWith(this.mode) && /\d+$/.test(k.slice(this.mode.length))).reduce((a, k) => a + allStars[k], 0);
+    if (starSum) D.text(ctx, '★ ' + starSum, W / 2, 370, 22, '#facc15');
     D.text(ctx, `${this.page + 1} / ${maxPage + 1}`, W - 40, 370, 20, '#c4b5fd', 'right');
     const stars = Save.data.stars || {};
     for (let i = 0; i < this.per; i++) {
