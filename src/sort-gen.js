@@ -113,7 +113,9 @@
       if (tubes.some(t => t.length && topRun(t) >= 3)) continue;
       const sol = solve(tubes, CAP, 150000);
       if (!sol) continue;
-      return { tubes, cap: CAP, colors, par: sol.length, sol };
+      // mystery layers: from level 12 on, lower layers of some tubes start hidden
+      const hidden = tubes.map(t => t.map((_, k) => levelNo >= 12 && k < t.length - 1 && r() < Math.min(0.75, 0.3 + levelNo * 0.015)));
+      return { tubes, cap: CAP, colors, par: sol.length, sol, hidden };
     }
     // fallback: easy level with 2 empties
     return generate(Math.max(1, levelNo - 2));

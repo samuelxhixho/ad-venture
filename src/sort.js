@@ -11,6 +11,8 @@ const SortScene = (() => {
       this.levelNo = level || 1;
       this.L = SortGen.generate(this.levelNo);
       this.tubes = this.L.tubes.map(t => t.slice());
+      // hidden[i][k]: layer k of tube i shows '?' until it becomes the top layer
+      this.hidden = (this.L.hidden || this.tubes.map(t => t.map(() => false))).map(h => h.slice());
       this.cap = this.L.cap;
       this.sel = -1;
       this.anim = null;
@@ -30,6 +32,20 @@ const SortScene = (() => {
       Hud.makeBarButtons(this);
       this.undoBtn = { x: 40, y: 840, w: 140, h: 70, label: 'UNDO', size: 26, color: '#6366f1', dark: '#4338ca' };
       this.tubeBtn = { x: W - 220, y: 840, w: 180, h: 70, label: '+TUBE 60', size: 24, color: '#f59e0b', dark: '#b45309' };
+    },
+
+    // Keep hidden flags in step with tube contents; reveal whatever is on top.
+    syncHidden() {
+      this.tubes.forEach((t, i) => {
+        const h = this.hidden[i] || (this.hidden[i] = []);
+        h.length = t.length;
+        for (let k = 0; k < t.length; k++) if (h[k] === undefined) h[k] = false;
+        if (t.length && h[t.length - 1]) {
+          h[t.length - 1] = false;
+          const p = this.pos[i];
+          if (p) D.burst(this.fx, p.x + TW / 2, p.y + TH - t.length * UNIT, '#fff', 8, 140, 3);
+        }
+      });
     },
 
     isDone(t) { return t.length === this.cap && t.every(c => c === t[0]); },
@@ -71,6 +87,7 @@ const SortScene = (() => {
         if (!a.applied && a.t >= 0.32) {
           a.applied = true;
           a.n = SortGen.pour(this.tubes, a.a, a.b, this.cap);
+          this.syncHidden();
           Sfx.tone(300 + this.tubes[a.b].length * 80, 0.18, 'sine', 0.12, 200);
           if (this.isDone(this.tubes[a.b]) && !this.capped.has(a.b)) {
             this.capped.add(a.b);
@@ -171,8 +188,10 @@ const SortScene = (() => {
       const count = this.anim && this.anim.a === i && !this.anim.applied ? t.length : t.length;
       for (let k = 0; k < count; k++) {
         const ly = TH - (k + 1) * UNIT;
-        ctx.fillStyle = COLORS[t[k]];
+        const hid = this.hidden[i] && this.hidden[i][k];
+        ctx.fillStyle = hid ? '#334155' : COLORS[t[k]];
         ctx.fillRect(-TW / 2, ly, TW, UNIT + 1);
+        if (hid) D.text(ctx, '?', 0, ly + UNIT / 2 + 1, 26, '#94a3b8', 'center', null);
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(-TW / 2, ly, TW, 6);
       }
@@ -245,7 +264,9 @@ const SortScene = (() => {
       if (this.anim || this.result) return;
       if (D.hit(this.undoBtn, x, y)) {
         if (this.history.length) {
-          this.tubes = this.history.pop();
+          const h = this.history.pop();
+          this.tubes = h.tubes;
+          this.hidden = h.hidden;
           this.capped = new Set(this.tubes.map((t, i) => (this.isDone(t) ? i : -1)).filter(i => i >= 0));
           this.sel = -1;
           Sfx.click();
@@ -258,7 +279,8 @@ const SortScene = (() => {
           Save.save();
           this.extraUsed = true;
           this.tubes.push([]);
-          this.history = this.history.map(h => h.concat([[]]));
+          this.hidden.push([]);
+          this.history = this.history.map(h => ({ tubes: h.tubes.concat([[]]), hidden: h.hidden.concat([[]]) }));
           this.layout();
           Sfx.power();
         } else Sfx.hurt();
@@ -272,7 +294,7 @@ const SortScene = (() => {
       }
       if (i === this.sel) { this.sel = -1; return; }
       if (SortGen.canPour(this.tubes, this.sel, i, this.cap)) {
-        this.history.push(this.tubes.map(t => t.slice()));
+        this.history.push({ tubes: this.tubes.map(t => t.slice()), hidden: this.hidden.map(h => h.slice()) });
         if (this.history.length > 50) this.history.shift();
         this.anim = { a: this.sel, b: i, t: 0, applied: false };
         this.moves++;

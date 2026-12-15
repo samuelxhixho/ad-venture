@@ -195,6 +195,39 @@ const TowerScene = (() => {
       }
     },
 
+    // A kitten in a cage on the boss tower; freed when you win.
+    drawPet(ctx, cx, roofY) {
+      const free = this.result === 'win';
+      const k = free ? U.clamp(this.endT / 0.8, 0, 1) : 0;
+      // cage hanging from the roof tip
+      const cy = roofY - 60;
+      if (!free) {
+        ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx, roofY); ctx.lineTo(cx, cy - 26); ctx.stroke();
+      }
+      const px = U.lerp(cx, this.hero.x + 34, k), py = U.lerp(cy + 18, this.hero.y, k) - Math.sin(k * Math.PI) * 120;
+      // cat
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath(); ctx.ellipse(0, -10, 13, 10, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(9, -22, 8, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(3, -27); ctx.lineTo(5, -36); ctx.lineTo(9, -29); ctx.moveTo(10, -29); ctx.lineTo(14, -36); ctx.lineTo(16, -26); ctx.fill();
+      ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-12, -12); ctx.quadraticCurveTo(-22, -22, -16, -30); ctx.stroke();
+      ctx.fillStyle = '#111';
+      ctx.beginPath(); ctx.arc(7, -23, 1.6, 0, 7); ctx.arc(12, -23, 1.6, 0, 7); ctx.fill();
+      ctx.restore();
+      if (!free) {
+        ctx.strokeStyle = '#9ca3af'; ctx.lineWidth = 2.5;
+        D.rr(ctx, cx - 24, cy - 26, 48, 48, 6); ctx.stroke();
+        for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(cx - 24 + i * 12, cy - 26); ctx.lineTo(cx - 24 + i * 12, cy + 22); ctx.stroke(); }
+        if (Math.sin(this.t * 2) > 0.6) D.text(ctx, 'help!', cx + 40, cy - 30, 14, '#fff', 'center', '#1b1440');
+      } else if (k >= 1) {
+        D.text(ctx, '♥', px + 8, py - 48 - Math.abs(Math.sin(this.t * 4)) * 6, 20, '#ff2d55', 'center', null);
+      }
+    },
+
     powerTag(ctx, x, y, str, color, sc = 1) {
       ctx.font = `900 ${26 * sc}px "Trebuchet MS", Arial, sans-serif`;
       const w = ctx.measureText(str).width + 22;
@@ -233,6 +266,7 @@ const TowerScene = (() => {
       ctx.fill();
       ctx.fillStyle = '#7c4a1e';
       ctx.fillRect(x0 + tw / 2 - 2, top - 100, 3, 30);
+      if (ti === this.towers.length - 1) this.drawPet(ctx, x0 + tw / 2, top - 70);
 
       tower.forEach((room, ri) => {
         const rx = x0 + 8, ry = GROUND - (ri + 1) * ROOM_H + 8, rw = tw - 16, rh = ROOM_H - 12;

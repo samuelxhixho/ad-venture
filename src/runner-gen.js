@@ -102,6 +102,10 @@
         best = Math.floor(best * 0.88);
       }
       lastType = type;
+      // gray recruits waiting by the road between obstacles (optional bonus)
+      if (i > 0 && r() < 0.45) {
+        items.push({ type: 'recruits', z: z + 180, x: Math.round((r() * 2 - 1) * 110), n: Math.max(2, Math.floor(best * (0.08 + r() * 0.1))) });
+      }
       z += 360 + Math.floor(r() * 80);
     }
     const bossHp = Math.max(4, Math.floor(best * (0.5 + r() * 0.2) * diff));

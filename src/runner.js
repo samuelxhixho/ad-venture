@@ -177,6 +177,17 @@ const RunnerScene = (() => {
         } else if (it.type === 'gapwall') {
           this.wallHits(it);
           if (this.z > it.z + 120) it.done = true;
+        } else if (it.type === 'recruits') {
+          if (this.z >= it.z - 10) {
+            it.done = true;
+            if (Math.abs(this.x - it.x) < this.crowdRadius() * 0.7 + 34) {
+              this.setN(this.N + it.n);
+              it.joined = true;
+              Sfx.gate(true);
+              const p = this.proj(it.x, it.z, 0);
+              D.floater(this.floats, p ? p.x : W / 2, p ? p.y - 100 : 500, '+' + it.n + ' joined!', '#e5e7eb', 30);
+            }
+          }
         }
       }
       if (this.z >= this.boss.z - 120 - this.crowdRadius() * 0.6) {
@@ -370,6 +381,7 @@ const RunnerScene = (() => {
         if (it.type === 'gates') list.push({ z: it.z, f: () => this.drawGates(ctx, it) });
         else if (it.type === 'saw') list.push({ z: it.z, f: () => this.drawSaw(ctx, it) });
         else if (it.type === 'gapwall') list.push({ z: it.z, f: () => this.drawGapWall(ctx, it) });
+        else if (it.type === 'recruits' && !it.done) list.push({ z: it.z, f: () => this.drawRecruits(ctx, it) });
         else if (it.type === 'squad') list.push({ z: it.z, f: () => this.drawSquad(ctx, it) });
       }
       for (let i = this.steps.length - 1; i >= 0; i--) list.push({ z: this.steps[i].z + 0.5, f: () => this.drawStep(ctx, this.steps[i], i) });
@@ -479,6 +491,19 @@ const RunnerScene = (() => {
           D.text(ctx, RunnerGen.label(g), (pa.x + pb.x) / 2, pa.y - hgt * 0.55, Math.max(8, 52 * pa.s), '#fff', 'center', 'rgba(0,0,0,0.45)');
         }
       }
+    },
+
+    drawRecruits(ctx, it) {
+      const v = Math.min(it.n, 24);
+      for (let i = v - 1; i >= 0; i--) {
+        const [ox, oz] = spiral(i, 7);
+        const p = this.proj(it.x + ox, it.z + oz);
+        if (!p) continue;
+        const wave = Math.sin(this.t * 6 + i) * 3 * p.s;
+        this.drawMan(ctx, p.x, p.y - Math.abs(wave), p.s * 1.1, '#9ca3af', 0, true);
+      }
+      const p = this.proj(it.x, it.z);
+      if (p) this.bubble(ctx, p.x, p.y - 70 * p.s, p.s * 0.8, '+' + it.n, '#6b7280');
     },
 
     drawGapWall(ctx, it) {
