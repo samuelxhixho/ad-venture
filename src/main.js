@@ -269,13 +269,18 @@ const MODES = [
   { id: 'doodle', name: 'DOODLE SHIELD', desc: 'Draw a wall. Stop the bees.', color: '#10b981', dark: '#047857' },
   { id: 'sort', name: 'COLOR SORT', desc: 'Pour until every tube matches.', color: '#06b6d4', dark: '#0e7490' },
   { id: 'jam', name: 'JAM BUSTER', desc: 'Tap cars out of the jam.', color: '#f43f5e', dark: '#be123c' },
+  { id: 'merge', name: 'MERGE ARMY', desc: 'Merge soldiers. Crush the horde.', color: '#84cc16', dark: '#4d7c0f' },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene });
 
 const Home = {
   music: 'menu',
   enter() {
-    this.cards = MODES.map((m, i) => ({ ...m, x: 24 + (i % 2) * 254, y: 252 + Math.floor(i / 2) * 196, w: 238, h: 182 }));
+    const n = MODES.length;
+    this.cards = MODES.map((m, i) => {
+      const lastAlone = n % 2 === 1 && i === n - 1;
+      return { ...m, x: lastAlone ? (W - 238) / 2 : 24 + (i % 2) * 254, y: 250 + Math.floor(i / 2) * 148, w: 238, h: 136 };
+    });
     this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
     this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
     this.wheelBtn = { x: 14, y: 16, w: 56, h: 56 };
@@ -378,20 +383,20 @@ const Home = {
     ctx.fill();
     const y = c.y + pr;
     ctx.save();
-    D.rr(ctx, c.x + 10, y + 10, c.w - 20, 104, 16);
+    D.rr(ctx, c.x + 8, y + 8, c.w - 16, 74, 14);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
     ctx.clip();
-    ctx.translate(c.x + c.w / 2, y + 62);
-    ctx.scale(0.72, 0.72);
+    ctx.translate(c.x + c.w / 2, y + 46);
+    ctx.scale(0.68, 0.68);
     this.drawIcon(ctx, c.id, 0, 0);
     ctx.restore();
-    D.text(ctx, c.name, c.x + c.w / 2, y + 134, c.name.length > 11 ? 22 : 25, '#fff');
+    D.text(ctx, c.name, c.x + c.w / 2, y + 98, c.name.length > 11 ? 21 : 23, '#fff');
     const lv = Save.data.level[c.id] || 1;
-    D.rr(ctx, c.x + c.w / 2 - 58, y + 151, 116, 24, 12);
+    D.rr(ctx, c.x + c.w / 2 - 52, y + 111, 104, 20, 10);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fill();
-    D.text(ctx, 'LEVEL ' + lv, c.x + c.w / 2, y + 164, 16, '#ffd23f');
+    D.text(ctx, 'LEVEL ' + lv, c.x + c.w / 2, y + 122, 14, '#ffd23f');
   },
   drawIcon(ctx, id, x, y) {
     const t = this.t;
@@ -424,6 +429,12 @@ const Home = {
         ctx.fillStyle = '#ffd7b0';
         ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
       }
+    } else if (id === 'merge') {
+      D.hero(ctx, x - 50, y + 50, 0.7, Save.skin(), {});
+      D.hero(ctx, x + 50, y + 50, 0.7, Save.skin(), {});
+      const k = (Math.sin(t * 3) + 1) / 2;
+      D.text(ctx, '+', x, y + 10, 40, '#fff');
+      D.text(ctx, 'LV2', x, y - 45 - k * 8, 30, '#ffd23f');
     } else if (id === 'jam') {
       ctx.fillStyle = '#475569';
       ctx.fillRect(-100, -70, 200, 140);
@@ -502,6 +513,7 @@ const MODE_TIPS = {
   tower: ['Beat the smallest enemy first.', 'Multiply potions are better later.', 'Take traps early, while they hurt less.'],
   doodle: ['Use walls to save ink.', 'Bees go around. Close every gap.', 'Less ink = more stars.'],
   sort: ['Use empty tubes wisely.', 'Undo is free. Use it.', 'Finish one color at a time.'],
+  merge: ['Merged units are 2.2x stronger.', 'Swords in front, archers behind.', 'Leftover gold becomes coins.'],
   jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
 };
 
@@ -763,12 +775,13 @@ const Help = {
     ctx.fill();
     D.text(ctx, 'HOW TO PLAY', W / 2, 160, 40, '#ffd23f');
     const rows = [
-      ['PIN RESCUE', '#f59e0b', ['Pull pins. Gold to the hero, lava away.', 'Water + lava = stone. Lava kills goblins.']],
-      ['GATE RUSH', '#3b82f6', ['Drag to steer. Pick the better gate.', 'Beat red squads and the boss.']],
-      ['POWER TOWER', '#ef4444', ['Tap rooms. Beat only SMALLER numbers.', 'Use potions at the right moment!']],
-      ['DOODLE SHIELD', '#10b981', ['Draw ONE line. Bees attack for 7s.', 'Less ink = more stars.']],
-      ['COLOR SORT', '#06b6d4', ['Tap a tube, then tap where to pour.', 'Same color on top only. Undo helps.']],
-      ['JAM BUSTER', '#f43f5e', ['Tap a car: it drives where it points.', 'Crash 3 times and you lose.']],
+      ['PIN RESCUE', '#f59e0b', ['Pull pins: gold to the hero, lava away.']],
+      ['GATE RUSH', '#3b82f6', ['Drag to steer. Pick the better math gate.']],
+      ['POWER TOWER', '#ef4444', ['Tap rooms. Beat only SMALLER numbers.']],
+      ['DOODLE SHIELD', '#10b981', ['Draw ONE line. Survive the bees 7s.']],
+      ['COLOR SORT', '#06b6d4', ['Tap a tube, then where to pour.']],
+      ['JAM BUSTER', '#f43f5e', ['Tap a car: it drives where it points.']],
+      ['MERGE ARMY', '#84cc16', ['Buy, drag equal units together, FIGHT!']],
     ];
     let y = 200;
     for (const [title, col, lines] of rows) {

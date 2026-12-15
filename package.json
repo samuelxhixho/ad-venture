@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node tests/pin-levels.test.js && node tests/runner-gen.test.js && node tests/tower-gen.test.js && node tests/doodle-levels.test.js && node tests/sort-gen.test.js && node tests/jam-gen.test.js",
+    "test": "node tests/pin-levels.test.js && node tests/runner-gen.test.js && node tests/tower-gen.test.js && node tests/doodle-levels.test.js && node tests/sort-gen.test.js && node tests/jam-gen.test.js && node tests/merge-sim.test.js",
     "build:win": "electron-packager . AD-VENTURE --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --ignore=^/dist --ignore=^/android --ignore=^/tests --ignore=^/tools --asar"
   },
   "devDependencies": {

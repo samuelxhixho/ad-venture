@@ -17,7 +17,8 @@ const ACHIEVEMENTS = [
   { id: 'sort_5', name: 'Tidy', desc: 'Reach Color Sort level 5', reward: 100, test: (s, d) => d.level.sort >= 5 },
   { id: 'sort_20', name: 'Chemist', desc: 'Reach Color Sort level 20', reward: 400, test: (s, d) => d.level.sort >= 20 },
   { id: 'jam_10', name: 'Valet', desc: 'Reach Jam Buster level 10', reward: 200, test: (s, d) => d.level.jam >= 10 },
-  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in all 6 modes', reward: 300, test: s => ['pin', 'runner', 'tower', 'doodle', 'sort', 'jam'].every(m => (s.modeWins[m] || 0) > 0) },
+  { id: 'merge_10', name: 'General', desc: 'Reach Merge Army level 10', reward: 200, test: (s, d) => d.level.merge >= 10 },
+  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in all 7 modes', reward: 350, test: s => MODES.every(m => (s.modeWins[m.id] || 0) > 0) },
   { id: 'stars_10', name: 'Star Struck', desc: 'Get 3 stars 10 times', reward: 200, test: s => s.threeStars >= 10 },
   { id: 'rich_1k', name: 'Pocket Money', desc: 'Hold 1,000 coins', reward: 100, test: (s, d) => d.coins >= 1000 },
   { id: 'earn_10k', name: 'Tycoon', desc: 'Earn 10,000 coins in total', reward: 500, test: s => s.earned >= 10000 },
@@ -124,14 +125,14 @@ const Trophies = {
     let y = 112;
     for (const a of ACHIEVEMENTS) {
       const got = !!Save.data.achievements[a.id];
-      D.rr(ctx, 24, y, W - 48, 29, 10);
+      D.rr(ctx, 24, y, W - 48, 26, 9);
       ctx.fillStyle = got ? '#4c1d95' : '#1e1b3a';
       ctx.fill();
-      D.text(ctx, got ? '🏆' : '🔒', 44, y + 16, 16, '#fff', 'center', null);
-      D.text(ctx, a.name, 64, y + 15, 16, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
-      D.text(ctx, a.desc, 228, y + 15, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
-      D.text(ctx, '+' + a.reward, W - 36, y + 16, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
-      y += 32;
+      D.text(ctx, got ? "🏆" : "🔒", 44, y + 13, 16, '#fff', 'center', null);
+      D.text(ctx, a.name, 64, y + 13, 16, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
+      D.text(ctx, a.desc, 228, y + 13, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
+      D.text(ctx, "+" + a.reward, W - 36, y + 13, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
+      y += 29;
     }
     const s = Save.data.stats;
     const mins = Math.floor(s.playTime / 60);
