@@ -69,6 +69,12 @@ const JamScene = (() => {
       }
     },
 
+    hint() {
+      if (this.result) return null;
+      const i = this.cars.findIndex((c, k) => !c.gone && !c.anim && JamGen.blocker(this.L, this.cars, k) < 0);
+      return i < 0 ? null : { car: i };
+    },
+
     finish() {
       this.shown = true;
       const win = this.result === 'win';
@@ -109,6 +115,10 @@ const JamScene = (() => {
       for (const c of order) {
         if (c.gone && !c.anim) continue;
         this.drawCar(ctx, c);
+      }
+      if (this.hintT > 0 && this.hintData) {
+        const c = this.cars[this.hintData.car];
+        if (!c.gone) { const r = this.carRect(c); Hud.hintRing(ctx, r.x + r.w / 2, r.y + r.h / 2, Math.max(r.w, r.h) / 2 + 6); }
       }
       D.drawFx(ctx, this.fx);
       D.drawFloat(ctx, this.floats);
@@ -176,6 +186,7 @@ const JamScene = (() => {
     down(x, y) {
       if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'jam'); return; }
       if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(JamScene, this.levelNo); return; }
+      if (Hud.tryHint(this, x, y)) return;
       if (this.result) return;
       const i = this.carAt(x, y);
       if (i < 0) return;

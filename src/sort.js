@@ -94,6 +94,13 @@ const SortScene = (() => {
       }
     },
 
+    hint() {
+      if (this.result || this.anim) return null;
+      const sol = SortGen.solve(this.tubes, this.cap, 120000);
+      if (!sol || !sol.length) return null;
+      return { a: sol[0][0], b: sol[0][1] };
+    },
+
     stars() {
       const par = this.L.par;
       let s = this.moves <= par ? 3 : this.moves <= par * 1.4 ? 2 : 1;
@@ -126,6 +133,13 @@ const SortScene = (() => {
         this.drawTube(ctx, i, this.pos[i].x, this.pos[i].y - (this.sel === i ? 34 : 0), 0);
       }
       if (this.anim) this.drawPour(ctx);
+      if (this.hintT > 0 && this.hintData && !this.anim) {
+        const pa = this.pos[this.hintData.a], pb = this.pos[this.hintData.b];
+        Hud.hintRing(ctx, pa.x + TW / 2, pa.y + TH / 2, 40);
+        D.text(ctx, '1', pa.x + TW / 2, pa.y - 30, 26, '#fde047');
+        Hud.hintRing(ctx, pb.x + TW / 2, pb.y + TH / 2, 40);
+        D.text(ctx, '2', pb.x + TW / 2, pb.y - 30, 26, '#fde047');
+      }
       D.drawFx(ctx, this.fx);
       D.drawFloat(ctx, this.floats);
       Hud.bar(ctx, this, 'Level ' + this.levelNo);
@@ -227,6 +241,7 @@ const SortScene = (() => {
     down(x, y) {
       if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'sort'); return; }
       if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(SortScene, this.levelNo); return; }
+      if (Hud.tryHint(this, x, y)) return;
       if (this.anim || this.result) return;
       if (D.hit(this.undoBtn, x, y)) {
         if (this.history.length) {

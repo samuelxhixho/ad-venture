@@ -12,6 +12,7 @@ const PinScene = {
     this.endT = 0;
     this.done = false;
     this.stuckT = 0;
+    this.pullOrder = [];
     this.tagline = this.levelNo > 1 && this.levelNo % 3 === 0 ? AD_TAGLINES[this.levelNo % AD_TAGLINES.length] : '';
     Hud.makeBarButtons(this);
     this.bricks = this.makeBricks();
@@ -75,6 +76,16 @@ const PinScene = {
         D.floater(this.floats, e.x, e.y - 60, e.cause === 'lava' ? 'OUCH!' : 'BONK!', '#ff2d55', 36);
         break;
     }
+  },
+
+  hint() {
+    const S = this.S;
+    if (S.result) return null;
+    const pulled = this.pullOrder || [];
+    for (const seq of this.level.win || []) {
+      if (pulled.every((id, i) => seq[i] === id) && seq.length > pulled.length) return { pin: seq[pulled.length] };
+    }
+    return null;
   },
 
   finish() {
@@ -169,6 +180,10 @@ const PinScene = {
       ctx.globalAlpha = 1;
     }
 
+    if (this.hintT > 0 && this.hintData) {
+      const p = S.pins[this.hintData.pin];
+      if (p && p.state === 'in') Hud.hintRing(ctx, p.x2 + p.dx * 15, p.y2 + p.dy * 15, 26);
+    }
     D.drawFx(ctx, this.fx);
     D.drawFloat(ctx, this.floats);
 
@@ -320,8 +335,12 @@ const PinScene = {
   down(x, y) {
     if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'pin'); return; }
     if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(PinScene, this.levelNo); return; }
+    if (Hud.tryHint(this, x, y)) return;
     const id = PinSim.pinAt(this.S, x, y);
-    if (id >= 0) PinSim.pull(this.S, id);
+    if (id >= 0 && PinSim.pull(this.S, id)) {
+      this.pullOrder = (this.pullOrder || []).concat([id]);
+      this.hintT = 0;
+    }
   },
   key(k) {
     if (k === 'r' || k === 'R') Game.go(PinScene, this.levelNo);

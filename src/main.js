@@ -154,6 +154,12 @@ const Hud = {
       ctx.beginPath();
       ctx.moveTo(cx + 2, cy - 16); ctx.lineTo(cx + 9, cy - 10); ctx.lineTo(cx + 1, cy - 5);
       ctx.fill();
+    } else if (icon === 'bulb') {
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(cx, cy - 4, 10, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(cx - 5, cy + 6, 10, 4);
+      ctx.fillRect(cx - 4, cy + 11, 8, 3);
     } else if (icon === 'gear') {
       ctx.lineWidth = 5;
       ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 7); ctx.stroke();
@@ -186,12 +192,49 @@ const Hud = {
     ctx.fillRect(0, 0, W, 80);
     Hud.iconBtn(ctx, scene.homeBtn, 'home');
     Hud.iconBtn(ctx, scene.retryBtn, 'retry');
-    D.text(ctx, title, 170, 40, 26, '#fff', 'left');
+    let tx = 142;
+    if (scene.hint) {
+      Hud.iconBtn(ctx, scene.hintBtn, 'bulb');
+      D.text(ctx, Hud.hintCost(scene) ? String(Hud.hintCost(scene)) : 'FREE', scene.hintBtn.x + 25, scene.hintBtn.y + 54, 12, '#ffd23f', 'center', '#1b1440');
+      tx = 204;
+      if (scene.hintT > 0) scene.hintT -= 1 / 60;
+    }
+    D.text(ctx, title, tx, 40, 24, '#fff', 'left');
     Hud.coins(ctx, W - 16, 40);
   },
   makeBarButtons(scene) {
     scene.homeBtn = { x: 14, y: 16, w: 50, h: 50 };
     scene.retryBtn = { x: 76, y: 16, w: 50, h: 50 };
+    scene.hintBtn = { x: 138, y: 12, w: 50, h: 50 };
+    scene.hintT = 0;
+    scene.hintData = null;
+  },
+  // Hints are free on the first 3 levels of each mode, then cost coins.
+  hintCost(scene) { return scene.levelNo <= 3 ? 0 : 25; },
+  // Call from a scene's down(); returns true if the tap was the hint button.
+  tryHint(scene, x, y) {
+    if (!scene.hint || !D.hit(scene.hintBtn, x, y)) return false;
+    const cost = Hud.hintCost(scene);
+    const data = scene.hint();
+    if (data == null) { Sfx.gate(false); Meta.toast('No hint here', 'Try restarting the level'); return true; }
+    if (Save.data.coins < cost) { Sfx.hurt(); Meta.toast('Not enough coins', 'Hints cost ' + cost); return true; }
+    Save.data.coins -= cost;
+    Save.save();
+    scene.hintData = data;
+    scene.hintT = 4;
+    Sfx.power();
+    return true;
+  },
+  // Pulsing yellow ring used by hints.
+  hintRing(ctx, x, y, r) {
+    const k = (Math.sin(Game.t * 8) + 1) / 2;
+    ctx.save();
+    ctx.lineWidth = 5 + k * 3;
+    ctx.strokeStyle = `rgba(253,224,71,${0.6 + k * 0.4})`;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -Game.t * 40;
+    ctx.beginPath(); ctx.arc(x, y, r + k * 6, 0, 7); ctx.stroke();
+    ctx.restore();
   },
   // Ad-parody banner ("99% FAIL!") that bobs on screen.
   adBanner(ctx, text, y, t) {

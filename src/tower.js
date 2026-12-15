@@ -124,6 +124,15 @@ const TowerScene = (() => {
       }
     },
 
+    hint() {
+      if (this.result || this.anim) return null;
+      const tower = this.towers[this.cur];
+      const idx = tower.map((r, i) => i).filter(i => !tower[i].done);
+      const order = TowerGen.bestOrder(this.power, idx.map(i => tower[i]));
+      if (!order || !order.length) return null; // already doomed: restart
+      return { t: this.cur, r: idx[order[0]] };
+    },
+
     finish() {
       this.shown = true;
       const win = this.result === 'win';
@@ -159,6 +168,10 @@ const TowerScene = (() => {
       // hero
       const a = this.anim;
       const fighting = a && a.stage === 'fight' && a.room.kind === 'enemy';
+      if (this.hintT > 0 && this.hintData && this.hintData.t === this.cur) {
+        const rr = this.roomRect(this.hintData.t, this.hintData.r);
+        Hud.hintRing(ctx, rr.x + rr.w / 2, rr.y + rr.h / 2, 52);
+      }
       D.hero(ctx, this.hero.x, this.hero.y, 0.9, Save.skin(), {
         dead: this.dead,
         happy: this.result === 'win',
@@ -297,6 +310,7 @@ const TowerScene = (() => {
     down(x, y) {
       if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'tower'); return; }
       if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(TowerScene, this.levelNo); return; }
+      if (Hud.tryHint(this, x, y)) return;
       if (this.anim || this.result) return;
       const wx = x + this.camX;
       const tower = this.towers[this.cur];

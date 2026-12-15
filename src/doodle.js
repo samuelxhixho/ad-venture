@@ -43,6 +43,12 @@ const DoodleScene = {
     }
   },
 
+  hint() {
+    if (this.S.phase !== 'draw') return null;
+    const m = this.level.mirror;
+    return { pts: this.level.sol.map(p => [m ? 540 - p[0] : p[0], p[1]]) };
+  },
+
   finish() {
     this.done = true;
     const S = this.S;
@@ -113,6 +119,19 @@ const DoodleScene = {
       cheer: S.result === 'win' && Math.sin(this.t * 10) > 0,
       bob: S.result === 'win' ? -Math.abs(Math.sin(this.t * 10)) * 8 : 0,
     });
+    if (this.hintT > 0 && this.hintData && S.phase === 'draw') {
+      const pts = this.hintData.pts;
+      ctx.save();
+      ctx.globalAlpha = 0.45 + Math.sin(this.t * 6) * 0.2;
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 12;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (const p of pts) ctx.lineTo(p[0], p[1]);
+      ctx.stroke();
+      ctx.restore();
+    }
     // ink
     this.drawInk(ctx, S.ink.length ? [[S.ink[0].x1, S.ink[0].y1]].concat(S.ink.map(s => [s.x2, s.y2])) : null);
     if (S.stroke.length > 1) this.drawInk(ctx, S.stroke);
@@ -226,6 +245,7 @@ const DoodleScene = {
   down(x, y) {
     if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'doodle'); return; }
     if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(DoodleScene, this.levelNo); return; }
+    if (Hud.tryHint(this, x, y)) return;
     if (DoodleSim.beginStroke(this.S, x, y)) this.drawing = true;
   },
   move(x, y) {
