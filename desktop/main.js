@@ -9,6 +9,11 @@ function loadBounds() {
   try { return JSON.parse(fs.readFileSync(boundsFile(), 'utf8')); } catch (e) { return null; }
 }
 function saveBounds(win) {
+  if (win.isFullScreen()) { // keep the windowed size, just remember fullscreen
+    const old = loadBounds();
+    if (old) { try { fs.writeFileSync(boundsFile(), JSON.stringify({ ...old, full: true })); } catch (e) { /* ignore */ } }
+    return;
+  }
   try { fs.writeFileSync(boundsFile(), JSON.stringify({ x: win.getBounds().x, y: win.getBounds().y, width: win.getContentBounds().width, height: win.getContentBounds().height, full: win.isFullScreen() })); } catch (e) { /* ignore */ }
 }
 
