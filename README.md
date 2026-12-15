@@ -19,12 +19,15 @@ mechanics, with a shop, achievements, a daily wheel, a daily challenge and rewar
 
 Extras: coins, 12 skins, 3 upgrades, 25 achievements, daily lucky wheel, daily challenge (x3 coins),
 reward chest every 5 wins, hint button (free on levels 1-3), star ratings, level select per mode,
-Gate Rush gap walls + recruits, Color Sort mystery layers, a kitten to rescue in Power Tower,
-chiptune music, sound/music/vibration settings, first-launch intro.
+Gate Rush gap walls + recruits + five named bosses, Color Sort mystery layers, Merge Army giants,
+a kitten to rescue in Power Tower, player level (XP), color-symbol option for color-blind players,
+chiptune music, sound/music/vibration settings, first-launch intro - and exactly one ad: a
+skippable ad for this very game (every 7th win, +15 coins if you sit through 3 seconds).
 
 ## Play it
 
-- **Windows:** `dist\AD-VENTURE-win32-x64\AD-VENTURE.exe` (whole folder is the app; F11 = fullscreen).
+- **Windows:** `dist\AD-VENTURE-win32-x64\AD-VENTURE.exe` (whole folder is the app; F11 = fullscreen;
+  remembers its window). There is also an `AD-VENTURE` shortcut on the Desktop.
 - **Android:** `dist\AD-VENTURE.apk` - copy to the phone and install (allow "unknown sources").
 - **Browser:** open `index.html` (or `python tools/serve.py` and go to http://127.0.0.1:8765).
 
