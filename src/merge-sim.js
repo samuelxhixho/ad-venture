@@ -9,6 +9,7 @@
   const TYPES = {
     sword: { hp: 100, dmg: 22, range: 42, cd: 0.8, speed: 70 },
     bow: { hp: 60, dmg: 16, range: 230, cd: 1.0, speed: 55 },
+    giant: { hp: 280, dmg: 14, range: 46, cd: 1.2, speed: 45 },
   };
 
   function rng(seed) {
@@ -31,7 +32,7 @@
   const power = (type, lvl) => { const s = stats(type, lvl); return Math.sqrt(s.hp * s.dmg / s.cd); };
 
   function price(type, bought) {
-    return type === 'sword' ? 10 + bought * 3 : 14 + bought * 4;
+    return type === 'sword' ? 10 + bought * 3 : type === 'bow' ? 14 + bought * 4 : 30 + bought * 8;
   }
 
   // Cell centre in screen space. side 'me' is bottom, 'foe' top.
@@ -67,12 +68,13 @@
     for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
     let guard = 0;
     while (p < target && foe.length < COLS * ROWS && guard++ < 100) {
-      const type = r() < 0.65 ? 'sword' : 'bow';
+      const roll = r();
+      const type = levelNo >= 6 && roll < 0.15 ? 'giant' : roll < 0.65 ? 'sword' : 'bow';
       const maxL = Math.max(1, Math.min(6, 1 + Math.floor(levelNo / 4)));
       let lvl = 1 + Math.floor(r() * maxL);
       while (lvl > 1 && p + power(type, lvl) > target * 1.1) lvl--;
       // swords in front rows, archers behind
-      const want = type === 'sword' ? 0 : 2;
+      const want = type === 'bow' ? 2 : 0;
       slots.sort((a, b) => Math.abs(a[1] - want) - Math.abs(b[1] - want));
       const [c, rr] = slots.shift();
       foe.push({ type, lvl, c, r: rr });

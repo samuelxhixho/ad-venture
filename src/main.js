@@ -567,7 +567,7 @@ const MODE_TIPS = {
   doodle: ['Use walls to save ink.', 'Bees go around. Close every gap.', 'Less ink = more stars.'],
   sort: ['Use empty tubes wisely.', 'Undo is free. Use it.', 'Finish one color at a time.'],
   hole: ['Eat the small stuff first.', 'Big things wobble when you are too small.', 'Faster = more stars.'],
-  merge: ['Merged units are 2.2x stronger.', 'Swords in front, archers behind.', 'Leftover gold becomes coins.'],
+  merge: ['Merged units are 2.2x stronger.', 'Swords in front, archers behind.', 'Giants (level 4+) soak up hits.', 'Leftover gold becomes coins.'],
   jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
 };
 

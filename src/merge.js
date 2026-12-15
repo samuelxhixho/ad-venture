@@ -10,7 +10,7 @@ const MergeScene = (() => {
       this.levelNo = level || 1;
       this.L = MergeSim.generate(this.levelNo);
       this.money = this.L.budget;
-      this.bought = { sword: 0, bow: 0 };
+      this.bought = { sword: 0, bow: 0, giant: 0 };
       this.grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
       this.phase = 'build';
       this.B = null;
@@ -22,9 +22,13 @@ const MergeScene = (() => {
       this.shown = false;
       this.acc = 0;
       Hud.makeBarButtons(this);
-      this.buySword = { x: 24, y: 842, w: 160, h: 80, size: 20, color: '#3b82f6', dark: '#1d4ed8' };
-      this.buyBow = { x: 194, y: 842, w: 160, h: 80, size: 20, color: '#22c55e', dark: '#15803d' };
-      this.fight = { x: 364, y: 842, w: 152, h: 80, label: 'FIGHT!', size: 28, color: '#ef4444', dark: '#b91c1c', pulse: true };
+      this.giants = this.levelNo >= 4;
+      const bw = this.giants ? 116 : 160;
+      this.buySword = { x: 20, y: 842, w: bw, h: 80, size: 20, color: '#3b82f6', dark: '#1d4ed8' };
+      this.buyBow = { x: 20 + bw + 8, y: 842, w: bw, h: 80, size: 20, color: '#22c55e', dark: '#15803d' };
+      this.buyGiant = { x: 20 + (bw + 8) * 2, y: 842, w: bw, h: 80, size: 20, color: '#a16207', dark: '#713f12', hidden: !this.giants };
+      const fx = this.giants ? 20 + (bw + 8) * 3 : 20 + (bw + 8) * 2;
+      this.fight = { x: fx, y: 842, w: W - 20 - fx, h: 80, label: 'FIGHT!', size: this.giants ? 22 : 28, color: '#ef4444', dark: '#b91c1c', pulse: true };
     },
 
     cellAt(x, y) {
@@ -48,7 +52,7 @@ const MergeScene = (() => {
     buy(type) {
       const cost = MergeSim.price(type, this.bought[type]);
       if (cost > this.money) { Sfx.hurt(); D.floater(this.floats, W / 2, 800, 'Not enough gold', '#ff6b6b', 26); return; }
-      const rows = type === 'sword' ? [0, 1, 2] : [2, 1, 0];
+      const rows = type === 'bow' ? [2, 1, 0] : [0, 1, 2];
       for (const r of rows) {
         for (let c = 0; c < COLS; c++) {
           if (!this.grid[r][c]) {
@@ -184,6 +188,11 @@ const MergeScene = (() => {
         this.buyBow.label = '🏹 ' + MergeSim.price('bow', this.bought.bow);
         this.buySword.disabled = MergeSim.price('sword', this.bought.sword) > this.money;
         this.buyBow.disabled = MergeSim.price('bow', this.bought.bow) > this.money;
+        if (this.giants) {
+          this.buyGiant.label = '🛡 ' + MergeSim.price('giant', this.bought.giant);
+          this.buyGiant.disabled = MergeSim.price('giant', this.bought.giant) > this.money;
+          D.button(ctx, this.buyGiant, this.t);
+        }
         this.fight.disabled = !this.myUnits().length;
         D.button(ctx, this.buySword, this.t);
         D.button(ctx, this.buyBow, this.t);
@@ -193,17 +202,22 @@ const MergeScene = (() => {
     },
 
     drawUnit(ctx, side, type, lvl, x, y, s, live) {
-      const sc = (0.5 + Math.min(lvl, 8) * 0.06) * s;
+      const sc = (0.5 + Math.min(lvl, 8) * 0.06) * s * (type === 'giant' ? 1.3 : 1);
       const foot = y + 26;
       if (side === 'me') {
         D.hero(ctx, x, foot, sc, Save.skin(), { walk: live ? this.t * 12 + live.id : 0, bob: live && live.swing > 0 ? -3 : 0 });
       } else {
-        D.goblin(ctx, x, foot, sc * 1.05, { color: type === 'bow' ? '#a3e635' : '#16a34a', swing: live && live.swing > 0 ? 1 : -0.5, walk: live ? this.t * 12 + live.id : 0 });
+        D.goblin(ctx, x, foot, sc * 1.05, { color: type === 'bow' ? '#a3e635' : type === 'giant' ? '#3f6212' : '#16a34a', swing: live && live.swing > 0 ? 1 : -0.5, walk: live ? this.t * 12 + live.id : 0 });
       }
       // weapon
       ctx.save();
       ctx.translate(x + 16 * sc * (side === 'me' ? 1 : -1), foot - 40 * sc);
-      if (type === 'sword') {
+      if (type === 'giant') {
+        ctx.fillStyle = '#78716c';
+        D.rr(ctx, -10 * sc, -30 * sc, 20 * sc, 34 * sc, 5 * sc); ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(0, -13 * sc, 4 * sc, 0, 7); ctx.fill();
+      } else if (type === 'sword') {
         ctx.rotate(live && live.swing > 0 ? 0.9 : -0.3);
         ctx.fillStyle = '#e5e7eb';
         ctx.fillRect(-2 * sc, -34 * sc, 5 * sc, 30 * sc);
@@ -237,6 +251,7 @@ const MergeScene = (() => {
       if (this.phase !== 'build') return;
       if (D.hit(this.buySword, x, y)) { this.buy('sword'); return; }
       if (D.hit(this.buyBow, x, y)) { this.buy('bow'); return; }
+      if (this.giants && D.hit(this.buyGiant, x, y)) { this.buy('giant'); return; }
       if (D.hit(this.fight, x, y)) {
         if (!this.myUnits().length) return;
         this.phase = 'battle';
