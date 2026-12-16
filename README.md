@@ -49,9 +49,9 @@ Notes: progress is saved in the app's own storage, so it does not carry over fro
 installed icon. Sound needs the iPhone ringer switch off silent. Updates download in the background and
 apply the next time the app is opened.
 
-Publishing (owner only): the workflow `.github/workflows/pages.yml` builds `_site/` with
-`node tools/build-web.js` (which stamps `sw.js` with a content hash so every change updates the offline cache).
-One-time: repo Settings -> Pages -> Source: **GitHub Actions**; then `git push` deploys it.
+Publishing (owner only): `node tools/build-web.js` builds `_site/` (and stamps `sw.js` with a content hash
+so every change updates the offline cache). Push the contents of `_site/` to the `gh-pages` branch;
+GitHub Pages serves that branch.
 Local check: `node tools/build-web.js && node tools/serve-subpath.js _site 8790` and open
 http://127.0.0.1:8790/ad-venture/ .
 
