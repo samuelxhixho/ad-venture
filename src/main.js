@@ -800,11 +800,14 @@ const Home = {
     D.button(ctx, this.shopBtn, t);
     D.button(ctx, this.helpBtn, t);
     Hud.iconBtn(ctx, this.soundBtn, 'gear');
+    if (typeof Updater !== 'undefined') Updater.draw(ctx, W / 2, 822, t); // "Update to vX.Y.Z" (src/updater.js)
   },
   down(x, y) {
+    if (typeof Updater !== 'undefined') Updater.down(x, y);
     for (const b of [this.playBtn, this.sideBtn, this.shopBtn, this.helpBtn]) if (D.hit(b, x, y)) b.pressed = true;
   },
   up(x, y) {
+    if (typeof Updater !== 'undefined' && Updater.tap(x, y)) { Sfx.click(); return; }
     const hot = [this.playBtn, this.sideBtn, this.shopBtn, this.helpBtn].filter(b => b.pressed && D.hit(b, x, y))[0];
     for (const b of [this.playBtn, this.sideBtn, this.shopBtn, this.helpBtn]) b.pressed = false;
     if (hot === this.playBtn) { Sfx.click(); Game.go(TimberScene); return; }

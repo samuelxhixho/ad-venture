@@ -5,6 +5,9 @@
     android:versionName="1.0.0">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- in-game updater: fetch the release from GitHub and hand the verified APK to the system installer -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:label="AD-VENTURE"

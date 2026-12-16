@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -15,6 +16,7 @@ import android.webkit.WebViewClient;
 /** Full-screen WebView that runs the game from the APK's assets. */
 public class MainActivity extends Activity {
     private WebView web;
+    private UpdateBridge updater;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -34,7 +36,20 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
-        web.setWebViewClient(new WebViewClient());
+        // only the bundled game runs here: it is the only page that may see the updater bridge
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return !url.startsWith("file:///android_asset/");
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                return shouldOverrideUrlLoading(view, req.getUrl().toString());
+            }
+        });
+        updater = new UpdateBridge(this, web);
+        web.addJavascriptInterface(updater, "AdventureAndroid");
         web.setWebChromeClient(new WebChromeClient());
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         setContentView(web);
@@ -89,6 +104,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (updater != null) updater.close();
         if (web != null) web.destroy();
         super.onDestroy();
     }

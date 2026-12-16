@@ -24,6 +24,9 @@ self.addEventListener('activate', e => {
   );
 });
 
+// a version left waiting (e.g. its install finished while skipWaiting was not reached) can be told to take over
+self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;

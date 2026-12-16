@@ -2,6 +2,8 @@
 const { app, BrowserWindow, screen, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const updater = require('./updater');
+let mainWin = null;
 
 // remember window size/position between runs
 const boundsFile = () => path.join(app.getPath('userData'), 'window.json');
@@ -38,8 +40,9 @@ function createWindow() {
     autoHideMenuBar: true,
     title: 'AD-VENTURE',
     icon: path.join(__dirname, '..', 'assets', 'icon-256.png'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: true, preload: path.join(__dirname, 'preload.js') },
   });
+  mainWin = win;
   win.setMenu(null);
   if (onScreen && saved.full) win.setFullScreen(true);
   win.on('close', () => saveBounds(win));
@@ -51,7 +54,9 @@ function createWindow() {
   });
   // links never open new windows
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // the page (which can reach the updater API) never navigates away from the bundled game
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) e.preventDefault(); });
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => { updater.setup(() => mainWin); createWindow(); });
 app.on('window-all-closed', () => app.quit());

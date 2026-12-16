@@ -108,6 +108,7 @@ with the same key.
 - `src/rope-sim.js` / `rope-levels.js` / `rope.js` - Snip & Snack verlet physics, levels (seeds found by `tools/find-rope-levels.js`), scene
 - `src/bolt-gen.js` / `bolt.js` - Bolt Board generator + solver, scene; `src/stack-gen.js` / `stack.js` - Perfect Stack rules, scene
 - `sw.js`, `manifest.webmanifest`, `src/pwa.js`, `tools/build-web.js` - PWA
+- `src/updater.js` - in-game updater: reads GitHub's latest release, compares versions, checks URLs and the sha256 digest, draws the Home-screen banner; `desktop/updater.js` + `desktop/preload.js` download, verify and swap the Windows install folder; `android/src/.../UpdateBridge.java` downloads, verifies and installs the APK; the PWA just offers "New version ready · Reload"
 - `desktop/main.js` - Electron window; `android/` - WebView wrapper app
 - `tests/` - headless checks (`pin-ascii.js` draws a pin level as ASCII for debugging)
 

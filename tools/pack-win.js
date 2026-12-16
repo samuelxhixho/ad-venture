@@ -22,6 +22,7 @@ function copyApp(dst) {
   const p = JSON.parse(fs.readFileSync(path.join(dst, 'package.json'), 'utf8'));
   delete p.devDependencies;
   delete p.scripts;
+  p.version = pkg.version; // app.getVersion() reads this; the in-game updater compares it with GitHub's latest release
   fs.writeFileSync(path.join(dst, 'package.json'), JSON.stringify(p, null, 2));
 }
 

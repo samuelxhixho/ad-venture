@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Builds the AD-VENTURE APK without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner.
+# The version comes from package.json (--replace-version overrides the placeholder in AndroidManifest.xml;
+# the in-game updater compares it with the latest GitHub release).
 # Uses the Android SDK in C:/Users/samue/android-tools/sdk (override with ANDROID_SDK=...).
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -21,7 +23,7 @@ cp -r ../src build/assets/www/src
 "$BT/aapt2.exe" compile --dir res -o build/res/res.zip
 "$BT/aapt2.exe" link -o build/app.unsigned.apk -I "$AJAR" \
     --manifest AndroidManifest.xml --java build/gen \
-    --version-name "$VERSION" --version-code "$CODE" \
+    --version-name "$VERSION" --version-code "$CODE" --replace-version \
     --min-sdk-version 21 --target-sdk-version 29 build/res/res.zip
 
 javac --release 11 -nowarn -encoding UTF-8 -cp "$AJAR" -d build/classes \
