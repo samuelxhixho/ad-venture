@@ -19,7 +19,10 @@ const ACHIEVEMENTS = [
   { id: 'jam_10', name: 'Valet', desc: 'Reach Jam Buster level 10', reward: 200, test: (s, d) => d.level.jam >= 10 },
   { id: 'merge_10', name: 'General', desc: 'Reach Merge Army level 10', reward: 200, test: (s, d) => d.level.merge >= 10 },
   { id: 'hole_10', name: 'Black Hole', desc: 'Reach Hungry Hole level 10', reward: 200, test: (s, d) => d.level.hole >= 10 },
-  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in all 8 modes', reward: 350, test: s => MODES.every(m => (s.modeWins[m.id] || 0) > 0) },
+  { id: 'rope_10', name: 'Snip Snip', desc: 'Reach Snip & Snack level 10', reward: 200, test: (s, d) => d.level.rope >= 10 },
+  { id: 'bolt_10', name: 'Handyman', desc: 'Reach Bolt Board level 10', reward: 200, test: (s, d) => d.level.bolt >= 10 },
+  { id: 'stack_10', name: 'Sky High', desc: 'Reach Perfect Stack level 10', reward: 200, test: (s, d) => d.level.stack >= 10 },
+  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in all 11 modes', reward: 350, test: s => MODES.every(m => (s.modeWins[m.id] || 0) > 0) },
   { id: 'stars_10', name: 'Star Struck', desc: 'Get 3 stars 10 times', reward: 200, test: s => s.threeStars >= 10 },
   { id: 'rich_1k', name: 'Pocket Money', desc: 'Hold 1,000 coins', reward: 100, test: (s, d) => d.coins >= 1000 },
   { id: 'earn_10k', name: 'Tycoon', desc: 'Earn 10,000 coins in total', reward: 500, test: s => s.earned >= 10000 },
@@ -143,14 +146,14 @@ const Trophies = {
     let y = 112;
     for (const a of ACHIEVEMENTS) {
       const got = !!Save.data.achievements[a.id];
-      D.rr(ctx, 24, y, W - 48, 25, 9);
+      D.rr(ctx, 24, y, W - 48, 23, 9);
       ctx.fillStyle = got ? '#4c1d95' : '#1e1b3a';
       ctx.fill();
-      D.text(ctx, got ? "🏆" : "🔒", 44, y + 13, 16, '#fff', 'center', null);
-      D.text(ctx, a.name, 64, y + 13, 16, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
-      D.text(ctx, a.desc, 228, y + 13, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
-      D.text(ctx, "+" + a.reward, W - 36, y + 13, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
-      y += 28;
+      D.text(ctx, got ? "🏆" : "🔒", 44, y + 12, 15, '#fff', 'center', null);
+      D.text(ctx, a.name, 64, y + 12, 15, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
+      D.text(ctx, a.desc, 228, y + 12, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
+      D.text(ctx, "+" + a.reward, W - 36, y + 12, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
+      y += 26;
     }
     const s = Save.data.stats;
     const mins = Math.floor(s.playTime / 60);

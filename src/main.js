@@ -322,17 +322,22 @@ const MODES = [
   { id: 'jam', name: 'JAM BUSTER', desc: 'Tap cars out of the jam.', color: '#f43f5e', dark: '#be123c' },
   { id: 'merge', name: 'MERGE ARMY', desc: 'Merge soldiers. Crush the horde.', color: '#84cc16', dark: '#4d7c0f' },
   { id: 'hole', name: 'HUNGRY HOLE', desc: 'Swallow it all. Grow bigger.', color: '#64748b', dark: '#334155' },
+  { id: 'rope', name: 'SNIP & SNACK', desc: 'Cut the ropes. Feed the hero.', color: '#14b8a6', dark: '#0f766e' },
+  { id: 'bolt', name: 'BOLT BOARD', desc: 'Unscrew bolts. Match 3 colors.', color: '#6366f1', dark: '#4338ca' },
+  { id: 'stack', name: 'PERFECT STACK', desc: 'Tap to drop. Stack it high.', color: '#0ea5e9', dark: '#0369a1' },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene, rope: RopeScene, bolt: BoltScene, stack: StackScene });
 
 const Home = {
   music: 'menu',
   bars: ['#2d1b69', '#120d26'],
   enter() {
-    const n = MODES.length;
+    // 3 columns; a short last row is centred
+    const n = MODES.length, cw = 164, gap = 12, ch = 132, pitch = 142;
     this.cards = MODES.map((m, i) => {
-      const lastAlone = n % 2 === 1 && i === n - 1;
-      return { ...m, x: lastAlone ? (W - 238) / 2 : 24 + (i % 2) * 254, y: 250 + Math.floor(i / 2) * 148, w: 238, h: 136 };
+      const row = Math.floor(i / 3), inRow = Math.min(3, n - row * 3);
+      const x0 = (W - (inRow * cw + (inRow - 1) * gap)) / 2;
+      return { ...m, x: x0 + (i % 3) * (cw + gap), y: 248 + row * pitch, w: cw, h: ch };
     });
     this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
     this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
@@ -433,31 +438,38 @@ const Home = {
   },
   drawCard(ctx, c) {
     const pr = this.pressed === c ? 4 : 0;
-    D.rr(ctx, c.x, c.y + 8, c.w, c.h, 24);
+    D.rr(ctx, c.x, c.y + 7, c.w, c.h, 22);
     ctx.fillStyle = c.dark;
     ctx.fill();
-    D.rr(ctx, c.x, c.y + pr, c.w, c.h, 24);
+    D.rr(ctx, c.x, c.y + pr, c.w, c.h, 22);
     const g = ctx.createLinearGradient(0, c.y, 0, c.y + c.h);
     g.addColorStop(0, c.color);
     g.addColorStop(1, c.dark);
     ctx.fillStyle = g;
     ctx.fill();
     const y = c.y + pr;
+    const ih = c.h - 62; // icon window height
     ctx.save();
-    D.rr(ctx, c.x + 8, y + 8, c.w - 16, 74, 14);
+    D.rr(ctx, c.x + 7, y + 7, c.w - 14, ih, 14);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
     ctx.clip();
-    ctx.translate(c.x + c.w / 2, y + 46);
-    ctx.scale(0.68, 0.68);
+    ctx.translate(c.x + c.w / 2, y + 7 + ih / 2);
+    const k = Math.min((c.w - 14) / 215, ih / 135);
+    ctx.scale(k, k);
     this.drawIcon(ctx, c.id, 0, 0);
     ctx.restore();
-    D.text(ctx, c.name, c.x + c.w / 2, y + 98, c.name.length > 11 ? 21 : 23, '#fff');
+    // name: shrink to fit the card
+    let size = 19;
+    ctx.font = `900 ${size}px "Trebuchet MS", Arial, sans-serif`;
+    const wmax = c.w - 12, tw = ctx.measureText(c.name).width;
+    if (tw > wmax) size = Math.max(12, Math.floor(size * wmax / tw));
+    D.text(ctx, c.name, c.x + c.w / 2, y + c.h - 34, size, '#fff');
     const lv = Save.data.level[c.id] || 1;
-    D.rr(ctx, c.x + c.w / 2 - 52, y + 111, 104, 20, 10);
+    D.rr(ctx, c.x + c.w / 2 - 44, y + c.h - 24, 88, 19, 9);
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fill();
-    D.text(ctx, 'LEVEL ' + lv, c.x + c.w / 2, y + 122, 14, '#ffd23f');
+    D.text(ctx, 'LEVEL ' + lv, c.x + c.w / 2, y + c.h - 14, 13, '#ffd23f');
   },
   drawIcon(ctx, id, x, y) {
     const t = this.t;
@@ -490,6 +502,38 @@ const Home = {
         ctx.fillStyle = '#ffd7b0';
         ctx.beginPath(); ctx.arc(ux, uy - 8, 4, 0, 7); ctx.fill();
       }
+    } else if (id === 'rope') {
+      const ang = Math.sin(t * 2.2) * 0.4, px = x, py = y - 60, len = 70;
+      const bx = px + Math.sin(ang) * len, by = py + Math.cos(ang) * len;
+      ctx.strokeStyle = '#d6a15b'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.arc(px, py, 8, 0, 7); ctx.fill();
+      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(bx, by + 12, 16, 0, 7); ctx.fill();
+      ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.ellipse(bx + 8, by - 5, 8, 4, -0.4, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(bx - 6, by + 5, 4, 3, -0.6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#92400e'; D.rr(ctx, x + 45, y + 28, 50, 36, 6); ctx.fill();
+      ctx.fillStyle = '#facc15'; ctx.fillRect(x + 41, y + 25, 58, 6);
+      D.text(ctx, '✂', x - 55, y + 38, 36, '#fff', 'center', null);
+    } else if (id === 'bolt') {
+      ctx.save(); ctx.rotate(-0.25);
+      ctx.fillStyle = '#94a3b8'; D.rr(ctx, x - 80, y - 28, 160, 40, 12); ctx.fill();
+      ctx.fillStyle = '#fda4af'; ctx.save(); ctx.rotate(0.9); D.rr(ctx, x - 60, y - 6, 120, 36, 12); ctx.fill(); ctx.restore();
+      ctx.restore();
+      const bc = ['#ef4444', '#3b82f6', '#facc15', '#22c55e'];
+      [[-56, -34], [0, -14], [52, 2], [-16, 30]].forEach(([bx, by], i) => {
+        ctx.fillStyle = bc[i]; ctx.beginPath(); ctx.arc(x + bx, y + by, 12, 0, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 3;
+        ctx.save(); ctx.translate(x + bx, y + by); ctx.rotate(t * 2 + i);
+        ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.stroke(); ctx.restore();
+      });
+    } else if (id === 'stack') {
+      const cols = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6'];
+      const ws = [96, 84, 88, 72];
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = cols[i]; D.rr(ctx, x - ws[i] / 2 + (i % 2 ? 4 : -3), y + 44 - i * 26, ws[i], 24, 6); ctx.fill();
+      }
+      const mx = x + Math.sin(t * 2.4) * 50;
+      ctx.fillStyle = '#a855f7'; D.rr(ctx, mx - 34, y - 66, 68, 24, 6); ctx.fill();
     } else if (id === 'hole') {
       const r = 36 + Math.sin(t * 2) * 6;
       ctx.fillStyle = '#000';
@@ -585,6 +629,9 @@ const MODE_TIPS = {
   hole: ['Eat the small stuff first.', 'Big things wobble when you are too small.', 'Faster = more stars.'],
   merge: ['Merged units are 2.2x stronger.', 'Swords in front, archers behind.', 'Giants (level 4+) soak up hits.', 'Leftover gold becomes coins.'],
   jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
+  rope: ['Swipe across a rope to cut it.', 'Cutting later makes the apple swing.', 'Fewer cuts = more stars.'],
+  bolt: ['Bolts under a plate are locked.', 'Group colors before the tray fills.', 'Undo is free. Use it.'],
+  stack: ['Perfect drops snap and keep your width.', 'Three perfects in a row grow the block.', 'Tap when the block is centered.'],
 };
 
 const ModeHub = {
@@ -683,6 +730,9 @@ const MODE_HOWTO = {
   jam: 'Tap a car and it drives where its arrow points. Clear the parking lot.',
   merge: 'Buy units. Drag two equal units together to merge. Then press FIGHT.',
   hole: 'Drag the hole around. Swallow anything smaller. Eat everything in time.',
+  rope: 'Swipe across a rope to cut it. Drop the apple into the basket. Spikes and the floor lose.',
+  bolt: 'Tap a free bolt to unscrew it into the tray. Three of a color vanish. Do not overflow the tray.',
+  stack: 'Tap to drop the sliding block. Only the overlap stays. Reach the target height.',
 };
 const FirstTime = {
   enter(mode) {
@@ -917,7 +967,7 @@ const Help = {
     D.rr(ctx, 30, 110, W - 60, 780, 28);
     ctx.fillStyle = '#2d1b69';
     ctx.fill();
-    D.text(ctx, 'HOW TO PLAY', W / 2, 160, 40, '#ffd23f');
+    D.text(ctx, 'HOW TO PLAY', W / 2, 146, 38, '#ffd23f');
     const rows = [
       ['PIN RESCUE', '#f59e0b', ['Pull pins: gold to the hero, lava away.']],
       ['GATE RUSH', '#3b82f6', ['Drag to steer. Pick the better math gate.']],
@@ -927,18 +977,21 @@ const Help = {
       ['JAM BUSTER', '#f43f5e', ['Tap a car: it drives where it points.']],
       ['MERGE ARMY', '#84cc16', ['Buy, drag equal units together, FIGHT!']],
       ['HUNGRY HOLE', '#94a3b8', ['Drag the hole. Eat what fits. Eat it ALL.']],
+      ['SNIP & SNACK', '#14b8a6', ['Swipe ropes to cut. Feed the hero the apple.']],
+      ['BOLT BOARD', '#818cf8', ['Unscrew free bolts. Match 3 colors in the tray.']],
+      ['PERFECT STACK', '#38bdf8', ['Tap to drop the block. Stack it as high as asked.']],
     ];
-    let y = 196;
+    let y = 188;
     for (const [title, col, lines] of rows) {
-      D.text(ctx, title, 60, y, 24, col, 'left');
-      y += 30;
+      D.text(ctx, title, 60, y, 21, col, 'left');
+      y += 23;
       for (const l of lines) {
-        D.text(ctx, '• ' + l, 66, y, 19, '#fff', 'left', null, 700);
-        y += 25;
+        D.text(ctx, '• ' + l, 66, y, 17, '#fff', 'left', null, 700);
+        y += 22;
       }
-      y += 10;
+      y += 7;
     }
-    D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 765, 19, '#7cf0a0', 'center', null, 700);
+    D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 772, 19, '#7cf0a0', 'center', null, 700);
     D.button(ctx, this.ok, Game.t);
   },
   down(x, y) { if (D.hit(this.ok, x, y)) this.ok.pressed = true; },
