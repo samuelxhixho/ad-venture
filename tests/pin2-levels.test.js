@@ -1,4 +1,4 @@
-// WATER PINS: stored winning orders must win (some also mirrored), sampled losing orders must not,
+// WATER LEVELS inside PIN RESCUE: stored winning orders must win (some also mirrored), sampled losing orders must not,
 // and the level count must be at least 12. Mirrored remixes use the same orders.
 'use strict';
 // (replay below supports mirrored levels)
@@ -28,6 +28,16 @@ Lv.LEVELS.forEach((lvl, i) => {
   if (bad.length) fails++;
   console.log(`${bad.length ? 'FAIL' : 'ok  '} L${i + 1} ${lvl.name} (${lvl.collect}) ${lvl.chambers.join('/')} ${bad.join('; ')}`);
 });
+// the merged Pin Rescue sequence: every 3rd level is a water level, indices stay in range and in step
+const PinLevels = require('../src/pin-levels.js');
+let nWater = 0, nPin = 0;
+for (let n = 1; n <= 90; n++) {
+  const lvl = Lv.isWater(n) ? Lv.get(Lv.waterIndex(n)) : PinLevels.get(Lv.pinIndex(n));
+  if (Lv.isWater(n)) { nWater++; if (!Number.isInteger(Lv.waterIndex(n)) || Lv.waterIndex(n) !== n / 3) fails++; }
+  else { nPin++; if (Lv.pinIndex(n) !== n - Math.floor(n / 3)) fails++; }
+  if (!lvl || !lvl.win || !lvl.win.length || !lvl.pins.length) { fails++; console.log('FAIL: merged level ' + n); }
+}
+if (nWater !== 30 || nPin !== 60 || Lv.pinIndex(1) !== 1 || Lv.pinIndex(2) !== 2 || Lv.pinIndex(4) !== 3) { fails++; console.log('FAIL: interleave'); }
 const g = Lv.get(Lv.count * 2 + 1);
 if (!(g.need >= Lv.LEVELS[0].need) || g.mirror) { fails++; console.log('FAIL: remix levels'); }
 console.log(`${Date.now() - t0}ms`);

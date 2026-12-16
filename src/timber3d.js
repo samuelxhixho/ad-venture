@@ -6,7 +6,7 @@
 'use strict';
 
 const Timber3D = (() => {
-  const S = 1 / 40;                 // game px -> world units
+  const S = 1 / 30;                 // game px -> world units (was 1/40: the world is 1.33x bigger relative to people and buildings)
   const WW = 1900, WH = 1350;
   const API = { ok: false, active: false, noGuard: false };
   let tried = false;
@@ -357,8 +357,9 @@ const Timber3D = (() => {
     g.position.set(px, bob + (opt.hop || 0), pz);
     let target = face >= 0 ? -0.45 : Math.PI + 0.45;
     if (opt.faceCam && !moving && swing < 0) target = -Math.PI / 2 + 0.35;
+    if (opt.dir && swing < 0 && Math.hypot(opt.dir[0], opt.dir[1]) > 30) target = Math.atan2(-opt.dir[1], opt.dir[0]) - 0.2; // turn smoothly towards where we walk
     let d = target - c.rot; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-    c.rot += d * 0.22; g.rotation.y = c.rot;
+    c.rot += d * (opt.dir ? 0.3 : 0.22); g.rotation.y = c.rot;
     g.rotation.z = moving ? -0.13 : 0; // lean into the run
     const sq = opt.squash || 0;           // squash and stretch (landing / pop-in)
     g.scale.set(scale * (1 + sq * 0.5), scale * (1 - sq), scale * (1 + sq * 0.5));
@@ -562,18 +563,17 @@ const Timber3D = (() => {
     bs.forEach((b, i) => setInst(bm, i, b[0] * S, 0.4 * b[2], b[1] * S, b[2], 0.65 * b[2], b[2], i, b[3]));
     // fences around the shop yard (south and west edges, gaps for the lanes)
     const posts = [];
-    for (let x = 750; x <= 1270; x += 40) if (x < 840 || x > 880) posts.push([x, 936]);
+        // (the south fence was removed: the grass below the yard is walkable now)
     for (let y = 700; y <= 930; y += 46) posts.push([738, y]);
     const pm = instanced(geo.box, W1, posts.length, true);
     posts.forEach((p, i) => setInst(pm, i, p[0] * S, 0.5, p[1] * S, 0.14, 1.0, 0.14, 0, '#c68642'));
     const rails = [];
-    for (let x = 750; x < 1270; x += 40) if (x < 840 || x >= 880) rails.push([x + 20, 936, 0]);
-    for (let y = 700; y < 930; y += 46) rails.push([738, y + 23, 1]);
+        for (let y = 700; y < 930; y += 46) rails.push([738, y + 23, 1]);
     const rl = instanced(geo.box, W1, rails.length * 2, false);
     rails.forEach((r, i) => { const hz = r[2] ? [0.08, 0.1, 1.2] : [1.05, 0.1, 0.08]; setInst(rl, i * 2, r[0] * S, 0.38, r[1] * S, hz[0], hz[1], hz[2], 0, '#e0a867'); setInst(rl, i * 2 + 1, r[0] * S, 0.72, r[1] * S, hz[0], hz[1], hz[2], 0, '#e0a867'); });
     for (const m of decor.children) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     // pond with gently animated water
-    const pond = new THREE.Group(); pond.position.set(1000 * S, 0, 1110 * S);
+    const pond = new THREE.Group(); pond.position.set(1000 * S, 0, 1110 * S); pond.scale.setScalar(1.3); // radius ~105px = the walk-blocking circle
     const shore = new THREE.Mesh(new THREE.CircleGeometry(3.3, 14).rotateX(-Math.PI / 2), mt('#f0dca0')); shore.position.y = 0.03; pond.add(shore);
     water = new THREE.Mesh(new THREE.CircleGeometry(2.7, 16).rotateX(-Math.PI / 2), toon({ color: 0x1f9cf2, transparent: true, opacity: 1 })); water.position.y = 0.06; pond.add(water);
     waterRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.72, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false })); waterRing.position.y = 0.08; pond.add(waterRing);
@@ -651,16 +651,23 @@ const Timber3D = (() => {
     pines.k = rounds.k = 0.8; palms.k = 0.9;
     colorTrees(TimberScene.TREE_DEFS, false);
     const rg = U.rng(3), deco = [];
-    for (let i = 0; i < 130; i++) {
-      const side = Math.floor(rg() * 4), t = rg();
-      let x, z;
-      if (side === 0) { x = t * (WW * S + 12) - 6; z = -1 - rg() * 5; } else if (side === 1) { x = t * (WW * S + 12) - 6; z = WH * S + 1 + rg() * 5; }
-      else if (side === 2) { x = -1 - rg() * 5; z = t * WH * S; } else { x = WW * S + 1 + rg() * 5; z = t * WH * S; }
-      deco.push([x, z, 0.7 + rg() * 0.6, rg() < 0.4]);
+    // a dense forest ring around the island, 14 rows deep (instanced, no shadows); distant rows fade into the scene fog
+    const ringW = WW * S, ringH = WH * S;
+    for (let row = 0; row < 14; row++) {
+      const m = 1 + row * 2.3, per = 2 * (ringW + ringH) + 8 * m, step = 2.9 - row * 0.03, n = Math.floor(per / step);
+      for (let k = 0; k < n; k++) {
+        let u = (k + rg() * 0.8) * step; const mm = m + rg() * 1.6;
+        let x, z;
+        if (u < ringW + mm) { x = u - mm / 2; z = -mm; } else if ((u -= ringW + mm) < ringH + mm) { x = ringW + mm; z = u - mm / 2; }
+        else if ((u -= ringH + mm) < ringW + mm) { x = ringW - u + mm / 2; z = ringH + mm; } else { u -= ringW + mm; x = -mm; z = ringH - u + mm / 2; }
+        deco.push([x, z, 0.65 + rg() * 0.6 + row * 0.03, rg() < 0.4]);
+      }
     }
-    decoPines = makeTreeSet(deco.length, false, 'pine', true); decoRounds = makeTreeSet(deco.length, false, 'round', true);
+    const dP = deco.filter(d => !d[3]), dR = deco.filter(d => d[3]);
+    decoPines = makeTreeSet(dP.length, false, 'pine', true); decoRounds = makeTreeSet(dR.length, false, 'round', true);
     decoPines.k = decoRounds.k = 1;
-    deco.forEach((d, i) => { setTreeInstance(decoPines, i, d[0], d[1], 0, d[3] ? 0.0001 : d[2], !d[3], false); setTreeInstance(decoRounds, i, d[0], d[1], 0, d[3] ? d[2] : 0.0001, d[3], false); });
+    dP.forEach((d, i) => setTreeInstance(decoPines, i, d[0], d[1], 0, d[2], true, false));
+    dR.forEach((d, i) => setTreeInstance(decoRounds, i, d[0], d[1], 0, d[2], false, false));
     [decoPines, decoRounds].forEach(set => set.meshes.forEach(m => { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }));
     // characters
     makePlayer(TimberMeta.DEFAULT_OUTFIT);
@@ -1241,7 +1248,7 @@ const Timber3D = (() => {
 
   // ---------- public: projection, particles ----------
   API.project = function (x, z, h) { // game px -> logical 540x960 screen
-    tmpV.set(x * S, (h || 0) * S, z * S).project(camera);
+    tmpV.set(x * S, (h || 0) / 40, z * S).project(camera); // heights keep the old px scale (buildings did not grow)
     return { x: ((tmpV.x + 1) / 2 * winW - Game.offX) / Game.scale, y: ((1 - tmpV.y) / 2 * winH - Game.offY) / Game.scale };
   };
   let partIdx = 0;
@@ -1319,7 +1326,10 @@ const Timber3D = (() => {
     guard(dt);
     const s = T.s, d = T.d, p = T.player, E = TimberEcon;
     // camera: follows the player; intro sweep and celebration zoom blend on top
-    let tx = p.x * S, tz = p.y * S, dist = 58, pitchDeg = 55, yaw = 0, follow = 5;
+    // never aim far past the island edge (the forest ring fills what is beyond)
+    let tx = Math.max(6, Math.min(WW * S - 6, p.x * S)), tz = Math.max(4, Math.min(WH * S - 2, p.y * S)), dist = 58, pitchDeg = 55, yaw = 0, follow = 6;
+    // slight look-ahead in the walking direction (the velocity itself is already smoothed)
+    tx = Math.max(6, Math.min(WW * S - 6, tx + (p.mvx || 0) * S * 0.3)); tz = Math.max(4, Math.min(WH * S - 2, tz + (p.mvy || 0) * S * 0.3));
     const fx = T.camFx;
     if (fx) {
       const k = Math.min(1, fx.t / fx.dur);
@@ -1340,7 +1350,10 @@ const Timber3D = (() => {
     camera.position.set(cam.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist + sy, cam.z + Math.cos(yaw) * Math.cos(pitch) * dist);
     camera.lookAt(cam.x + sx, 0, cam.z);
     camera.aspect = W / H;
-    camera.setViewOffset(W * Game.scale, H * Game.scale, -Game.offX, -Game.offY + 100 * Game.scale, winW, winH);
+    // player at ~47% of the real window height on tall screens (the classic 100px offset elsewhere)
+    const tall = Game.ext && (Game.ext.t > 1 || Game.ext.b > 1);
+    const dy = tall ? Math.max(0, Math.min(200, H / 2 - (0.47 * winH - Game.offY) / Game.scale)) : 100;
+    camera.setViewOffset(W * Game.scale, H * Game.scale, -Game.offX, -Game.offY + dy * Game.scale, winW, winH);
     camera.updateMatrixWorld();
     envUpdate(T, dt);
     sun.target.position.set(cam.x, 0, cam.z);
@@ -1396,7 +1409,7 @@ const Timber3D = (() => {
     });
     // characters
     const moving = Math.abs(p.vx) > 5 || T.inputMag() > 0.05;
-    poseChar(chars.player, p.x, p.y, p.face, p.walk, moving, p.swing > 0 ? p.swing : -1, p.carry, 1.5, true, { faceCam: true, dt, squash: T.landSq || 0, woods: p.woods, noStack: s.vehicle > 0 });
+    poseChar(chars.player, p.x, p.y, p.face, p.walk, moving, p.swing > 0 ? p.swing : -1, p.carry, 1.5, true, { dir: [p.mvx || 0, p.mvy || 0], faceCam: true, dt, squash: T.landSq || 0, woods: p.woods, noStack: s.vehicle > 0 });
     // the player's vehicle trails behind and carries the logs
     for (let lv = 1; lv <= 3; lv++) {
       const v = vehicles[lv - 1], on = s.vehicle === lv, back = lv === 3 ? 100 : lv === 2 ? 78 : 60;

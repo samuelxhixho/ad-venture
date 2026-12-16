@@ -3,7 +3,7 @@
 
 const Game = {
   canvas: null, ctx: null,
-  scale: 1, offX: 0, offY: 0, dpr: 1,
+  scale: 1, offX: 0, offY: 0, dpr: 1, ext: { t: 0, b: 0, l: 0, r: 0 }, ext: { t: 0, b: 0, l: 0, r: 0 },
   scene: null, overlay: null,
   t: 0, shakeT: 0, shakeMag: 0,
   fade: 0, // screen-transition fade (1 → 0)
@@ -61,7 +61,8 @@ const Game = {
     const loop = now => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      this.frame(dt);
+      // Keep the loop alive if one frame throws, so a single bad frame can't freeze the game.
+      try { this.frame(dt); } catch (e) { if (!this.frameErr) { this.frameErr = true; console.error(e); } }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -81,6 +82,21 @@ const Game = {
     this.scale = Math.min(aw / W, ah / H);
     this.offX = ins.l + (aw - W * this.scale) / 2;
     this.offY = ins.t + (ah - H * this.scale) / 2;
+    // spare logical space between the 540x960 box and the real (safe-area) screen edges; Timber's HUD uses it
+    const sc = this.scale;
+    this.ext = {
+      t: Math.max(0, (this.offY - ins.t) / sc), b: Math.max(0, (h - this.offY - H * sc - ins.b) / sc),
+      l: Math.max(0, (this.offX - ins.l) / sc), r: Math.max(0, (w - this.offX - W * sc - ins.r) / sc),
+    };
+  },
+
+  // fill the ENTIRE window (identity transform), not just the 540x960 box
+  fillAll(ctx, style) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = style;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.restore();
   },
 
   safeInsets() {
@@ -137,7 +153,7 @@ const Game = {
     const gx = this.offX * this.dpr, gy = this.offY * this.dpr, gw = W * this.scale * this.dpr, gh = H * this.scale * this.dpr;
     const sc = this.scene;
     const bars = this.overlay ? ['#0b0820', '#0b0820'] : (sc && sc.bars) || ['#120d26', '#120d26'];
-    const bleed = typeof Timber3D !== 'undefined' && Timber3D.active && !this.overlay; // 3D world fills the whole window
+    const bleed = typeof Timber3D !== 'undefined' && Timber3D.active && sc === TimberScene && (!this.overlay || !!this.overlay.timber); // 3D world fills the whole window
     if (bleed) ctx.clearRect(0, 0, cw, chh);
     else if (gy > 1) {
       ctx.fillStyle = bars[0]; ctx.fillRect(0, 0, cw, gy + 1);
@@ -155,16 +171,14 @@ const Game = {
     }
     ctx.setTransform(s, 0, 0, s, (this.offX + sx * this.scale) * this.dpr, (this.offY + sy * this.scale) * this.dpr);
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, W, H);
-    ctx.clip();
+    if (!bleed) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
     if (this.scene && this.scene.draw) this.scene.draw(ctx);
     if (this.tourney && this.tourney.active && !this.overlay) Tourney.badge(ctx);
     if (this.overlay && this.overlay.draw) this.overlay.draw(ctx);
     Meta.draw(ctx);
     if (this.fade > 0) {
-      ctx.fillStyle = `rgba(18,13,38,${this.fade})`;
-      ctx.fillRect(0, 0, W, H);
+      if (bleed) this.fillAll(ctx, `rgba(18,13,38,${this.fade})`);
+      else { ctx.fillStyle = `rgba(18,13,38,${this.fade})`; ctx.fillRect(0, 0, W, H); }
       this.fade = Math.max(0, this.fade - dt * 4);
     }
     ctx.restore();
@@ -335,15 +349,13 @@ const MODES = [
   { id: 'rope', name: 'SNIP & SNACK', desc: 'Cut the ropes. Feed the hero.', color: '#14b8a6', dark: '#0f766e', cat: 'Physics' },
   { id: 'bolt', name: 'BOLT BOARD', desc: 'Unscrew bolts. Match 3 colors.', color: '#6366f1', dark: '#4338ca', cat: 'Puzzle' },
   { id: 'stack', name: 'PERFECT STACK', desc: 'Tap to drop. Stack it high.', color: '#0ea5e9', dark: '#0369a1', cat: 'Action' },
-  { id: 'pin2', name: 'WATER PINS', desc: 'Pull pins. Water, lava, stone.', color: '#38bdf8', dark: '#0369a1', cat: 'Physics', isNew: true },
   { id: 'bridge', name: 'BRIDGE DRAW', desc: 'Draw a bridge. Drive across.', color: '#fb923c', dark: '#c2410c', cat: 'Physics', isNew: true },
   { id: 'ball', name: 'BALL SORT', desc: 'Sort the shiny balls.', color: '#a78bfa', dark: '#6d28d9', cat: 'Puzzle', isNew: true },
   { id: 'park', name: 'PARKING ESCAPE', desc: 'Slide cars. Free yours.', color: '#94a3b8', dark: '#475569', cat: 'Puzzle', isNew: true },
   { id: 'crowd', name: 'CROWD CLASH', desc: 'Grow the crowd. Win the brawl.', color: '#22d3ee', dark: '#0e7490', cat: 'Action', isNew: true },
   { id: 'knife', name: 'KNIFE HIT', desc: 'Stick knives in the log.', color: '#fbbf24', dark: '#b45309', cat: 'Action', isNew: true },
-  { id: 'screw', name: 'SCREW PUZZLE', desc: 'Unscrew plates in order.', color: '#34d399', dark: '#047857', cat: 'Puzzle', isNew: true },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene, rope: RopeScene, bolt: BoltScene, stack: StackScene, pin2: Pin2Scene, bridge: BridgeScene, ball: BallScene, park: ParkScene, crowd: CrowdScene, knife: KnifeScene, screw: ScrewScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene, rope: RopeScene, bolt: BoltScene, stack: StackScene, bridge: BridgeScene, ball: BallScene, park: ParkScene, crowd: CrowdScene, knife: KnifeScene });
 
 // ---------- side games: the 11 mini games, one tap from home ----------
 const SideGames = {
@@ -810,7 +822,7 @@ Home.drawIcon = SideGames.drawIcon;
 
 // ---------- per-mode hub: play button + level grid ----------
 const MODE_TIPS = {
-  pin: ['Think before you pull.', 'Water turns lava to stone.', 'Lava is great for goblins.'],
+  pin: ['Think before you pull.', 'Water turns lava to stone.', 'Lava is great for goblins.', 'Pull the pin that lets water out first.', 'Lava over the hero is game over.'],
   runner: ['x2 beats +10 when you are big.', 'Saws move. Time your dash.', 'Save runners for the stairs bonus.'],
   tower: ['Beat the smallest enemy first.', 'Multiply potions are better later.', 'Take traps early, while they hurt less.'],
   doodle: ['Use walls to save ink.', 'Bees go around. Close every gap.', 'Less ink = more stars.'],
@@ -819,14 +831,12 @@ const MODE_TIPS = {
   merge: ['Merged units are 2.2x stronger.', 'Swords in front, archers behind.', 'Giants (level 4+) soak up hits.', 'Leftover gold becomes coins.'],
   jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
   rope: ['Swipe across a rope to cut it.', 'Cutting later makes the apple swing.', 'Fewer cuts = more stars.'],
-  bolt: ['Bolts under a plate are locked.', 'Group colors before the tray fills.', 'Undo is free. Use it.'],
-  pin2: ['Water turns lava to stone.','Pull the pin that lets water out first.','Lava over the hero is game over.'],
+  bolt: ['Bolts under a plate are locked.', 'Group colors before the tray fills.', 'Undo is free. Use it.', 'Unscrew the top plates first.', 'A plate falls when all its screws are out.'],
   bridge: ['Short bridges use less ink.','Draw under the car, not over it.','Slopes need support.'],
   ball: ['Only same colors stack.','Use the extra tube wisely.','? balls reveal when they reach the top.'],
   park: ['Move blockers out of the way.','Long cars need long gaps.','Plan before you slide.'],
   crowd: ['x gates beat + gates when you are big.','Saws cost crowd. Steer around them.','Bigger crowd wins the brawl.'],
   knife: ['Time your throw. Do not hit knives.','Apples give bonus coins.','Bosses spin in tricky patterns.'],
-  screw: ['Unscrew the top plates first.','A plate falls when all its screws are out.','Hold screws are hidden under plates.'],
   stack: ['Perfect drops snap and keep your width.', 'Three perfects in a row grow the block.', 'Tap when the block is centered.'],
 };
 
@@ -918,7 +928,7 @@ const ModeHub = {
 
 // ---------- first-time card for each mode ----------
 const MODE_HOWTO = {
-  pin: 'Tap a pin to pull it out. Get gold to the hero; keep lava away from him.',
+  pin: 'Tap a pin to pull it out. Get gold to the hero; keep lava away from him. Water plus lava makes stone. Some levels ask for water or treasure instead of gold.',
   runner: 'Hold and drag to steer. Run through the gate that makes your crowd bigger.',
   tower: 'Tap a room to fight it. You can only beat SMALLER numbers. Clear every room.',
   doodle: 'Draw one line around the hero. It turns solid. Survive the bees for 7 seconds.',
@@ -927,14 +937,12 @@ const MODE_HOWTO = {
   merge: 'Buy units. Drag two equal units together to merge. Then press FIGHT.',
   hole: 'Drag the hole around. Swallow anything smaller. Eat everything in time.',
   rope: 'Swipe across a rope to cut it. Drop the apple into the basket. Spikes and the floor lose.',
-  bolt: 'Tap a free bolt to unscrew it into the tray. Three of a color vanish. Do not overflow the tray.',
-  pin2: 'Pull pins to release water and lava. Water plus lava makes stone. Get the water or treasure to the goal.',
+  bolt: 'Tap a free bolt to unscrew it into the tray. Three of a color vanish. Do not overflow the tray. Some boards are plates: tap a screw to take it out; a plate falls when all its screws are out.',
   bridge: 'Draw a bridge with your finger. It becomes solid. Then the car drives across. Ink is limited.',
   ball: 'Tap a tube, then another, to move the top ball. Only matching colors stack. Fill each tube with one color.',
   park: 'Slide cars along their lane to clear a path. Get the red car to the exit.',
   crowd: 'Drag to steer the crowd through x and + gates. Avoid saws. Then it fights the enemy crowd.',
   knife: 'Tap to throw a knife into the spinning log. Do not hit another knife. Stick them all to win.',
-  screw: 'Tap a screw to take it out. A plate falls when all its screws are out. Clear the whole board.',
   stack: 'Tap to drop the sliding block. Only the overlap stays. Reach the target height.',
 };
 const FirstTime = {
@@ -1010,7 +1018,7 @@ const Challenge = {
   },
   // a level number for a mode: finite-level modes stay inside their (remixed) list
   levelFor(mode, r, easy) {
-    const caps = { pin: typeof PinLevels !== 'undefined' ? PinLevels.count * 2 : 20, doodle: typeof DoodleLevels !== 'undefined' ? DoodleLevels.count * 2 : 20, pin2: typeof Pin2Levels !== 'undefined' && Pin2Levels.count ? Pin2Levels.count * 2 : 20 };
+    const caps = { pin: typeof PinLevels !== 'undefined' ? Math.floor(PinLevels.count * 1.5) * 2 : 20, doodle: typeof DoodleLevels !== 'undefined' ? DoodleLevels.count * 2 : 20 };
     if (caps[mode]) return 1 + Math.floor(r * (easy ? Math.min(12, caps[mode]) : caps[mode]));
     return easy ? 3 + Math.floor(r * 8) : 6 + Math.floor(r * 20);
   },

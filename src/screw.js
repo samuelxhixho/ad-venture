@@ -1,9 +1,9 @@
-// SCREW PUZZLE scene: unscrew plates in the right order. Tap a free screw; a plate falls when its last screw is out.
+// Screw-plate levels inside BOLT BOARD (see bolt-mix.js). Scene body: unscrew plates in the right order. Tap a free screw; a plate falls when its last screw is out.
 // Screws taken out of a plate that still has others wait in the spare tray (tap one, then tap a free empty hole
 // of its plate to put it back).
 'use strict';
 
-const ScrewScene = (() => {
+const ScrewKind = (() => {
   const G = ScrewGen;
   const PAL = ['#f87171', '#fb923c', '#fbbf24', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6', '#2dd4bf'];
   const TRAY_Y = 780, SLOT = 78;
@@ -22,7 +22,8 @@ const ScrewScene = (() => {
 
     enter(level) {
       this.levelNo = level || 1;
-      this.L = G.generate(this.levelNo);
+      this.L = G.generate(BoltGen.screwIndex(this.levelNo))
+      this.sNo = BoltGen.screwIndex(this.levelNo);
       { // centre the screws on the board (a pure translation: the cover relations do not change)
         const L = this.L, B = G.BOARD;
         let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -159,10 +160,10 @@ const ScrewScene = (() => {
       const reward = Math.floor((30 + this.levelNo * 7) * (1 + stars * 0.4) * Save.incomeMult());
       if (win) {
         Save.data.stars = Save.data.stars || {};
-        Save.data.stars['screw' + this.levelNo] = Math.max(Save.data.stars['screw' + this.levelNo] || 0, stars);
+        Save.data.stars['bolt' + this.levelNo] = Math.max(Save.data.stars['bolt' + this.levelNo] || 0, stars);
       }
       Game.show(Result, {
-        win, mode: 'screw', level: this.levelNo, reward, scene: ScrewScene, stars,
+        win, mode: 'bolt', level: this.levelNo, reward, scene: BoltScene, stars,
         reason: 'Jammed! Park screws wisely and finish plates one by one.',
         stats: win ? [['Plates', String(this.L.plates.length)], ['Moves', String(this.moves)]] : null,
       });
@@ -195,7 +196,7 @@ const ScrewScene = (() => {
         if (f) {
           const w = this.wob[h.plate] > 0 ? 1 : 0;
           this.drawScrew(ctx, h.x, h.y, 1, h.id, 1);
-          if (this.levelNo <= 2 && this.moves === 0) { /* tutorial handled below */ }
+          if (this.sNo <= 2 && this.moves === 0) { /* tutorial handled below */ }
           void w;
         } else {
           // locked: a dim ghost on top of the covering plates
@@ -238,7 +239,7 @@ const ScrewScene = (() => {
       D.button(ctx, this.undoBtn, this.t);
       D.button(ctx, this.restartBtn, this.t);
       Fx.drawBanner(ctx, this.banner);
-      if (this.levelNo <= 2 && this.moves < 5 && !this.result) {
+      if (this.sNo <= 2 && this.moves < 5 && !this.result) {
         const parkedN = G.parked(L, st);
         Fx.infoPill(ctx, parkedN > 0 ? 'Park screws below. The last screw drops the plate!' : 'Tap a free screw to unscrew it', W / 2, 168, 18, { minW: 420 });
         if (this.tutHint === null) this.tutHint = this.hint() || false;
@@ -340,11 +341,11 @@ const ScrewScene = (() => {
     },
 
     down(x, y) {
-      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'screw'); return; }
-      if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(ScrewScene, this.levelNo); return; }
+      if (D.hit(this.homeBtn, x, y)) { Sfx.click(); Game.go(ModeHub, 'bolt'); return; }
+      if (D.hit(this.retryBtn, x, y)) { Sfx.click(); Game.go(BoltScene, this.levelNo); return; }
       if (Hud.tryHint(this, x, y)) return;
       if (this.result) return;
-      if (D.hit(this.restartBtn, x, y)) { Sfx.click(); Game.go(ScrewScene, this.levelNo); return; }
+      if (D.hit(this.restartBtn, x, y)) { Sfx.click(); Game.go(BoltScene, this.levelNo); return; }
       if (D.hit(this.undoBtn, x, y) && !this.undoBtn.disabled) {
         const h = this.history.pop();
         this.st = h.st; this.moves = h.moves; this.undos++; this.sel = -1; this.fly = []; this.tutHint = null;
@@ -381,9 +382,9 @@ const ScrewScene = (() => {
     },
 
     key(k) {
-      if (k === 'r' || k === 'R') Game.go(ScrewScene, this.levelNo);
+      if (k === 'r' || k === 'R') Game.go(BoltScene, this.levelNo);
       if (k === 'z' || k === 'Z') this.down(this.undoBtn.x + 5, this.undoBtn.y + 5);
-      if (k === 'Escape') Game.go(ModeHub, 'screw');
+      if (k === 'Escape') Game.go(ModeHub, 'bolt');
     },
 
     // Side Games card icon: two plates, one hanging on a screw

@@ -33,13 +33,11 @@ const ACHIEVEMENTS = [
   { id: 'skins_3', name: 'Dress Up', desc: 'Own 3 skins', reward: 150, test: (s, d) => d.skins.length >= 3 },
   { id: 'skins_all', name: 'Fashion Icon', desc: 'Own every skin', reward: 1000, test: (s, d) => d.skins.length >= SKINS.length },
   { id: 'spin_7', name: 'Lucky Seven', desc: 'Spin the wheel 7 times', reward: 200, test: s => s.spins >= 7 },
-  { id: 'pin2_10', name: 'Water Pins', desc: 'Reach Water Pins level 10', reward: 200, test: (s, d) => d.level.pin2 >= 10 },
   { id: 'bridge_10', name: 'Bridge Draw', desc: 'Reach Bridge Draw level 10', reward: 200, test: (s, d) => d.level.bridge >= 10 },
   { id: 'ball_10', name: 'Ball Sort', desc: 'Reach Ball Sort level 10', reward: 200, test: (s, d) => d.level.ball >= 10 },
   { id: 'park_10', name: 'Parking Escape', desc: 'Reach Parking Escape level 10', reward: 200, test: (s, d) => d.level.park >= 10 },
   { id: 'crowd_10', name: 'Crowd Clash', desc: 'Reach Crowd Clash level 10', reward: 200, test: (s, d) => d.level.crowd >= 10 },
   { id: 'knife_10', name: 'Knife Hit', desc: 'Reach Knife Hit level 10', reward: 200, test: (s, d) => d.level.knife >= 10 },
-  { id: 'screw_10', name: 'Screw Puzzle', desc: 'Reach Screw Puzzle level 10', reward: 200, test: (s, d) => d.level.screw >= 10 },
   { id: 'all_18', name: 'Ad Hoarder', desc: 'Win in all 18 modes', reward: 600, test: s => MODES.every(m => (s.modeWins[m.id] || 0) > 0) },
   { id: 'daily_3', name: 'Daily Habit', desc: 'Keep a 3-day daily streak', reward: 300, test: s => (s.bestStreak || 0) >= 3 },
   { id: 'tourney_gold', name: 'Champion', desc: 'Win a gold trophy in the tournament', reward: 500, test: s => (s.bestTrophy || 0) >= 3 },
@@ -128,7 +126,7 @@ const Meta = {
     if (!this.toasts.length || this.hold) return;
     const t = this.toasts[0];
     const k = t.t < 0.3 ? U.ease(t.t / 0.3) : t.t > 2.3 ? 1 - (t.t - 2.3) / 0.3 : 1;
-    const y = (Game.overlay === Result || Game.overlay === TourneyStep) ? 880 : 196; // under the result card so it never hides the title; otherwise fixed below the top HUD and the goal banner; it pops/fades in place, never slides over the HUD
+    const y = (Game.overlay === Result || Game.overlay === TourneyStep) ? 880 : 196 - ((Game.scene === TimberScene && Timber3D.active && !Game.overlay) ? Game.ext.t : 0); // under the result card so it never hides the title; otherwise fixed below the top HUD and the goal banner; it pops/fades in place, never slides over the HUD
     ctx.save(); ctx.globalAlpha = Math.min(1, k * 1.5); ctx.translate(W / 2, y); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-W / 2, -y);
     D.rr(ctx, 40, y - 40, W - 80, 80, 20);
     ctx.fillStyle = '#facc15';

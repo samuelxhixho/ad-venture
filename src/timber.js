@@ -45,7 +45,7 @@ const TimberScene = (() => {
   const LANE_Y = 618, QUEUE_X = 960, QUEUE_STEP = 36, QUEUE_MAX = 5, SPAWN_X = 1290;
   const BLOCK = [{ x: 760, y: 380, w: 300, h: 195 }, { x: 650, y: 450, w: 100, h: 110 }];
   const START = { x: 760, y: 710 };
-  const STICK = { x: W / 2, y: H - 120, r: 72, knob: 34, hit: 108 };
+  const STICK = { x: W / 2, y: H - 120, r: 72, knob: 34, hit: 150 };
   const CAM_Y = 380;
   const HUD_CASH = { x: 170, y: 36 };
   const REGROW = 2.4, GROW = 1.4;
@@ -428,13 +428,17 @@ const TimberScene = (() => {
       this.cam.x = U.clamp(p.x - W / Z / 2, 0, WW - W / Z);
       this.cam.y = U.clamp(p.y - CAM_Y / Z, 0, WH - H / Z);
     },
+    // walkable = all the visible grass: the whole island up to the border trees (x/y edge margins), the river bank on the
+    // right (x 1750) and the pond; only locked areas (behind their fog) and the pond are blocked
     open(x, y) {
-      for (let i = 0; i < RECTS.length; i++) {
-        if (!isOpen(this.s, i)) continue;
+      if (x < 8 || x > 1750 || y < 8 || y > 1342) return false;
+      if (Math.hypot(x - 1000, y - 1110) < 105) return false;
+      for (let i = 1; i < RECTS.length; i++) {
+        if (isOpen(this.s, i)) continue;
         const r = RECTS[i];
-        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return false;
       }
-      return false;
+      return true;
     },
 
     // ---------- tiles (unlock / build zones) ----------
@@ -632,6 +636,9 @@ const TimberScene = (() => {
     // ---------- update ----------
     update(dt, paused) {
       this.t += dt;
+      // A panel that opens under the thumb (manager, lab, trader, prestige tiles) takes the finger-up event,
+      // so the stick would stay pushed after it closes. Release the stick whenever a panel is open.
+      if (Game.overlay && this.stick && this.stick.touch) { this.stick.touch = false; this.stick.dx = this.stick.dy = this.stick.kx = this.stick.ky = 0; }
       D.updFx(this.fx, dt);
       D.updFloat(this.floats, dt);
       for (const c of this.chipList) { c.t += dt; c.vy += 900 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt; }
@@ -699,26 +706,51 @@ const TimberScene = (() => {
       if (kx || ky) { const m = Math.hypot(kx, ky); dx = kx / m; dy = ky / m; }
       return [dx, dy];
     },
+    // move by (dx,dy); when blocked, slide along the edge (any angle: pond, locked area, world edge) instead of sticking
+    slideMove(p, dx, dy) {
+      if (this.open(p.x + dx, p.y + dy)) { p.x += dx; p.y += dy; return; }
+      const len = Math.hypot(dx, dy), a0 = Math.atan2(dy, dx);
+      for (const da of [0.26, 0.52, 0.79, 1.05, 1.31, 1.48]) {
+        for (const sg of (Math.sin(da * 7 + p.x) > 0 ? [1, -1] : [-1, 1])) {
+          const a = a0 + da * sg, f = Math.cos(da), nx = p.x + Math.cos(a) * len * f, ny = p.y + Math.sin(a) * len * f;
+          if (this.open(nx, ny)) { p.x = nx; p.y = ny; return; }
+        }
+      }
+    },
     updatePlayer(dt) {
       const p = this.player, s = this.s, d = this.d;
       const [ix, iy] = this.inputVec();
       const mag = Math.min(1, Math.hypot(ix, iy));
-      const sm = this.sm(), sp = E.walkSpeed(s) * mag * (sm > 1 ? 1.5 : 1);
-      if (mag > 0.05) {
+      const sm = this.sm(), top = E.walkSpeed(s) * (sm > 1 ? 1.5 : 1);
+      // velocity eases towards the stick: quick pick-up, quick stop (no sluggish start, no ice-skating)
+      const tvx = mag > 0.02 ? ix / mag * top * Math.min(1, mag) : 0, tvy = mag > 0.02 ? iy / mag * top * Math.min(1, mag) : 0;
+      let vx = p.mvx || 0, vy = p.mvy || 0;
+      const speeding = Math.hypot(tvx, tvy) > Math.hypot(vx, vy);
+      const ka = 1 - Math.exp(-(speeding ? 18 : 26) * dt);
+      vx += (tvx - vx) * ka; vy += (tvy - vy) * ka;
+      if (!tvx && !tvy && Math.hypot(vx, vy) < 12) { vx = 0; vy = 0; }
+      const ox = p.x, oy = p.y;
+      if (vx || vy) {
         d.seen = true;
-        const nx = p.x + ix / mag * sp * dt, ny = p.y + iy / mag * sp * dt;
-        if (this.open(nx, p.y)) p.x = nx;
-        if (this.open(p.x, ny)) p.y = ny;
-        if (Math.abs(ix) > 0.15) p.face = ix > 0 ? 1 : -1;
+        this.slideMove(p, vx * dt, vy * dt);
+        this.collide(p, 10);
+        if (!this.open(p.x, p.y)) { p.x = ox; p.y = oy; }
+      }
+      // what we really moved: when blocked, the velocity follows the slide (no pushing into walls, no jitter at the edge)
+      const rx = (p.x - ox) / Math.max(dt, 1e-4), ry = (p.y - oy) / Math.max(dt, 1e-4);
+      if (Math.hypot(rx, ry) < Math.hypot(vx, vy) * 0.9) { vx = rx; vy = ry; }
+      p.mvx = vx; p.mvy = vy;
+      const sp = Math.hypot(vx, vy);
+      if (sp > 25) {
+        if (Math.abs(vx) > 18) p.face = vx > 0 ? 1 : -1;
         p.walk += dt * (6 + sp / 20);
         this.stepT -= dt;
-        if (this.stepT <= 0 && sp > 40) { this.stepT = 0.11; this.chips(p.x - p.face * 8, p.y, 3, 2, 'dust'); }
-        this.collide(p, 10);
+        if (this.stepT <= 0 && sp > 40) { this.stepT = sp > top * 0.85 ? 0.08 : 0.13; this.chips(p.x - p.face * 8, p.y, sp > top * 0.85 ? 4 : 2, 2, 'dust'); }
       }
-      p.vx = mag > 0.05 ? ix / mag * sp : 0;
+      p.vx = vx;
       // auto-chop: stand next to a tree you can cut
       let best = null, bd = 56;
-      const moving = sp > 40, cap = E.carryCap(s);
+      const moving = sp > 40, cap = E.carryCap(s); // (chopping starts once you have actually stopped; the stop is quick)
       this.axeNeed = null;
       if (!moving) {
         const all = this.trees.concat(this.specials());
@@ -1089,6 +1121,13 @@ const TimberScene = (() => {
       }
     },
 
+    // spare space beyond the 540x960 box up to the real screen edges (3D mode only); HUD and stick sit on those edges
+    layout() {
+      const e = Timber3D.active ? Game.ext : { t: 0, b: 0, l: 0, r: 0 };
+      this.ET = e.t; this.EB = e.b; this.EL = e.l; this.ER = e.r;
+      HUD_CASH.x = 170 - e.l; HUD_CASH.y = 36 - e.t;
+      STICK.y = H - 120 + e.b;
+    },
     // ---------- right-hand HUD buttons ----------
     hudBtns() {
       return [{ id: 'quest', x: W - 38, y: 190 }, { id: 'boost', x: W - 38, y: 262 }, { id: 'wardrobe', x: W - 38, y: 340 }, { id: 'settings', x: W - 38, y: 410 }].concat(this.rushDay() || this.rush ? [{ id: 'rush', x: W - 38, y: 480 }] : []);
@@ -1100,14 +1139,16 @@ const TimberScene = (() => {
       if (frac >= 0) { D.rr(ctx, x + 10, y + 22, w - 20, 5, 2.5); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill(); D.rr(ctx, x + 10, y + 22, Math.max(5, (w - 20) * Math.min(1, frac)), 5, 2.5); ctx.fillStyle = '#4ade80'; ctx.fill(); }
     },
     drawChips(ctx, t) {
-      const x = this.x;
-      if (x.order) { const o = x.order; this.chip(ctx, 14, 142, 262, 'ORDER ' + TX.orderLabel({ qty: o.qty }, PROD[o.product].name), (o.progress || 0) + '/' + o.qty + '  ' + TX.fmtClock(o.left), (o.progress || 0) / o.qty, 'rgba(255,200,70,0.95)'); }
-      if (this.rush) this.chip(ctx, W - 270, 142, 256, 'LUMBER RUSH  ' + this.rush.score, TX.fmtClock(this.rush.t), this.rush.t / TX.RUSH_SEC, 'rgba(255,120,170,0.95)');
-      if (this.trader) this.chip(ctx, 14, 176, 220, 'TRADER IS HERE', TX.fmtClock(this.trader.left), this.trader.left / TX.TRADER_STAY, 'rgba(120,220,170,0.95)');
-      if (this.boss) this.chip(ctx, W - 270, 176, 256, 'BOSS: ' + this.boss.name, this.boss.hp + ' HP', this.boss.hp / this.boss.maxHp, 'rgba(255,90,90,0.95)');
+      const x = this.x, EL = this.EL, ER = this.ER, ET = this.ET;
+      const L = f => { ctx.save(); ctx.translate(-EL, -ET); f(); ctx.restore(); }, R = f => { ctx.save(); ctx.translate(ER, -ET); f(); ctx.restore(); };
+      if (x.order) L(() => { const o = x.order; this.chip(ctx, 14, 142, 262, 'ORDER ' + TX.orderLabel({ qty: o.qty }, PROD[o.product].name), (o.progress || 0) + '/' + o.qty + '  ' + TX.fmtClock(o.left), (o.progress || 0) / o.qty, 'rgba(255,200,70,0.95)'); });
+      if (this.rush) R(() => this.chip(ctx, W - 270, 142, 256, 'LUMBER RUSH  ' + this.rush.score, TX.fmtClock(this.rush.t), this.rush.t / TX.RUSH_SEC, 'rgba(255,120,170,0.95)'));
+      if (this.trader) L(() => this.chip(ctx, 14, 176, 220, 'TRADER IS HERE', TX.fmtClock(this.trader.left), this.trader.left / TX.TRADER_STAY, 'rgba(120,220,170,0.95)'));
+      if (this.boss) R(() => this.chip(ctx, W - 270, 176, 256, 'BOSS: ' + this.boss.name, this.boss.hp + ' HP', this.boss.hp / this.boss.maxHp, 'rgba(255,90,90,0.95)'));
     },
     drawHudBtns(ctx, t) {
       const m = this.m, now = Date.now(), on = this.boostOn(), left = M.boostLeft(m, now);
+      ctx.save(); ctx.translate(this.ER, -this.ET);
       for (const b of this.hudBtns()) {
         const press = this.btnPress === b.id ? 3 : 0;
         ctx.beginPath(); ctx.arc(b.x, b.y + 4, 25, 0, 7); ctx.fillStyle = 'rgba(10,8,40,0.3)'; ctx.fill();
@@ -1131,13 +1172,16 @@ const TimberScene = (() => {
         }
         if (b.id === 'wardrobe' && this.m.pet) { ctx.beginPath(); ctx.arc(b.x - 17, b.y - 17, 7, 0, 7); ctx.fillStyle = '#facc15'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
       }
+      ctx.restore();
     },
-    btnAt(x, y) { for (const b of this.hudBtns()) if (Math.hypot(x - b.x, y - b.y) < 30) return b.id; return null; },
+    homeHit(x, y) { return D.hit(this.homeBtn, x + (this.EL || 0), y + (this.ET || 0)); },
+    btnAt(x, y) { x -= this.ER || 0; y += this.ET || 0; for (const b of this.hudBtns()) if (Math.hypot(x - b.x, y - b.y) < 30) return b.id; return null; },
 
     // ---------- input: fixed thumbstick ----------
     down(x, y) {
+      this.layout();
       if (this.camFx && this.camFx.kind === 'intro') { this.camFx.t = this.camFx.dur; return; }
-      if (D.hit(this.homeBtn, x, y)) { this.homeBtn.pressed = true; return; }
+      if (this.homeHit(x, y)) { this.homeBtn.pressed = true; return; }
       const hb = this.btnAt(x, y); if (hb) { this.btnPress = hb; return; }
       if (Math.hypot(x - STICK.x, y - STICK.y) <= STICK.hit) { this.stick.touch = true; this.moveStick(x, y); }
     },
@@ -1147,9 +1191,9 @@ const TimberScene = (() => {
       const m = Math.hypot(dx, dy);
       if (m > STICK.r) { dx = dx / m * STICK.r; dy = dy / m * STICK.r; }
       this.stick.kx = dx; this.stick.ky = dy;
-      const dead = 8, mm = Math.hypot(dx, dy);
+      const dead = 7, mm = Math.hypot(dx, dy);
       if (mm < dead) { this.stick.dx = 0; this.stick.dy = 0; }
-      else { const k = Math.min(1, (mm - dead) / (STICK.r - dead)); this.stick.dx = dx / mm * k; this.stick.dy = dy / mm * k; }
+      else { const k0 = Math.min(1, (mm - dead) / (STICK.r * 0.9 - dead)), k = k0 * (2 - k0); this.stick.dx = dx / mm * k; this.stick.dy = dy / mm * k; } // small dead zone, ease-out curve: full speed at 90% of the radius
     },
     up(x, y) {
       this.stick.touch = false; this.stick.dx = this.stick.dy = 0; this.stick.kx = this.stick.ky = 0;
@@ -1161,7 +1205,7 @@ const TimberScene = (() => {
         }
         return;
       }
-      if (this.homeBtn.pressed && D.hit(this.homeBtn, x, y)) { this.persist(); Sfx.click(); Game.go(Home); }
+      if (this.homeBtn.pressed && this.homeHit(x, y)) { this.persist(); Sfx.click(); Game.go(Home); }
       this.homeBtn.pressed = false;
     },
     key(k) { if (k === 'Escape') { this.persist(); Game.go(Home); } },
@@ -1170,13 +1214,15 @@ const TimberScene = (() => {
     draw(ctx) {
       const t = this.t, s = this.s, ov = Game.overlay;
       this.rects = [];
+      this.blockRects();
       this.panelOpen = !!ov && (ov === TimberDaily || ov === TimberQuests || ov === TimberWardrobe || ov === TimberPrestige || ov === TimberSideRewards || ov === TimberBooth || ov === TimberSettings || ov === TimberWelcome || ov === TimberManagers || ov === TimberLab || ov === TimberTrader || ov === TimberRushResult);
       Meta.hold = this.panelOpen || !!this.camFx; // toasts wait while a popup or celebration is up
+      this.layout();
       if (Timber3D.active) { Timber3D.render(this); ctx.clearRect(0, 0, W, H); }
       else this.drawWorld2D(ctx, t, s);
       if (this.panelOpen) return;   // the panels bring their own header: no world HUD behind them
       // colour grade of the 3D view: blue moonlight at night, a warm wash at dusk (the HUD is drawn after, untinted)
-      if (Timber3D.active) { const L = this.light; if (L.night > 0.02) { ctx.fillStyle = `rgba(16,26,110,${L.night * 0.3})`; ctx.fillRect(0, 0, W, H); } if (L.warm > 0.05) { ctx.fillStyle = `rgba(255,130,50,${L.warm * (1 - L.night) * 0.14})`; ctx.fillRect(0, 0, W, H); } }
+      if (Timber3D.active) { const L = this.light; if (L.night > 0.02) Game.fillAll(ctx, `rgba(16,26,110,${L.night * 0.3})`); if (L.warm > 0.05) Game.fillAll(ctx, `rgba(255,130,50,${L.warm * (1 - L.night) * 0.14})`); }
       this.drawLabels(ctx, t, s);
       this.drawCamUI(ctx, t);
       this.drawGuide(ctx, t);
@@ -1231,7 +1277,7 @@ const TimberScene = (() => {
         ctx.fillStyle = `rgba(214,226,238,${0.92 * a})`; ctx.fillRect(r.x, r.y, r.w, r.h);
       }
       ctx.restore();
-      if (this.night > 0.02) { ctx.fillStyle = `rgba(20,30,90,${this.night * 0.4})`; ctx.fillRect(0, 0, W, H); }
+      if (this.night > 0.02) { ctx.fillStyle = `rgba(20,30,90,${this.night * 0.4})`; ctx.fillRect(0, 0, W, H); } // 2D fallback only
       if (this.rain > 0.05) { ctx.strokeStyle = 'rgba(200,225,255,0.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let i = 0; i < 40 * this.rain; i++) { const x = (i * 97 + this.t * 300) % W, y = (i * 53 + this.t * 700) % H; ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14); } ctx.stroke(); }
     },
     drawLog(ctx, x, y, rot, sc, wood) {
@@ -1328,7 +1374,8 @@ const TimberScene = (() => {
     },
     la(q) {
       let a = 1;
-      if (q.y < 168) a = Math.min(a, Math.max(0, (q.y - 140) / 28));
+      const top = this.ET || 0;
+      if (q.y < 168 - top) a = Math.min(a, Math.max(0, (q.y - (140 - top)) / 28));
       const sy = STICK.y - STICK.r - 46;
       if (q.y > sy - 40) a = Math.min(a, Math.max(0, (sy - q.y) / 40));
       if (q.x < 6 || q.x > W - 6) a = Math.min(a, 0.4);
@@ -1340,6 +1387,18 @@ const TimberScene = (() => {
       ctx.lineWidth = 3.2; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(0, -4, 6, Math.PI, 0); ctx.stroke();
       ctx.fillStyle = 'rgba(30,20,80,0.8)'; ctx.beginPath(); ctx.arc(0, 3, 1.8, 0, 7); ctx.fill();
       ctx.restore();
+    },
+    // the HUD (right button column, top band) is a no-go zone for projected labels
+    blockRects() {
+      const ET = this.ET || 0, ER = this.ER || 0, bot = (this.rushDay() || this.rush ? 480 : 410) + 34 - ET, top = 190 - 34 - ET;
+      this.colBox = { l: W - 70 + ER, t: top, b: bot };
+      this.rects.push({ x: W - 38 + ER, y: (top + bot) / 2, w: 70, h: bot - top });
+      this.rects.push({ x: W / 2, y: (136 - ET - 300) / 2, w: W + 400, h: 136 - ET + 300 });
+    },
+    // fade a label (half-size hw x hh) that runs under the right-hand button column
+    fadeCol(q, hw, hh) {
+      const c = this.colBox; if (!c || q.y + hh < c.t || q.y - hh > c.b) return 1;
+      return Math.max(0, Math.min(1, 1 - (q.x + hw - c.l) / 50));
     },
     claim(x, y, w, h) {
       for (const r of this.rects) if (Math.abs(x - r.x) < (w + r.w) / 2 && Math.abs(y - r.y) < (h + r.h) / 2) return false;
@@ -1361,7 +1420,7 @@ const TimberScene = (() => {
       for (let i = 1; i < RECTS.length - 1; i++) {
         const a = isOpen(s, i) ? this.fog[i] : 1;
         if (a <= 0.05) continue;
-        const r = RECTS[i], q = this.scr(r.x + r.w / 2, r.y + r.h / 2, 150), la = this.la(q) * a;
+        const r = RECTS[i], q = this.scr(r.x + r.w / 2, r.y + r.h / 2, 150), la = this.la(q) * a * this.fadeCol(q, 55, 40);
         if (la <= 0.02) continue;
         ctx.globalAlpha = la;
         const nextForest = i <= 3 && i === s.plots, nextArea = i >= 4 && i - 3 === s.areas + 1 && E.canBuy(s, 'areas');
@@ -1376,7 +1435,7 @@ const TimberScene = (() => {
       // price tiles
       for (const tl of this.tiles()) {
         const q = this.scr(tl.x, tl.y, 6), paid = d.paid[tl.k] || 0, rem = tl.cost - paid, aff = d.cash >= rem * 0.999;
-        const lal = this.la(q);
+        const lal = this.la(q) * this.fadeCol(q, 54, 40);
         if (lal <= 0.02) continue;
         const pop = this.popT[tl.k] > 0 ? 1 + this.popT[tl.k] * 0.2 : 1;
         ctx.save(); ctx.globalAlpha = lal; ctx.translate(q.x, q.y); ctx.scale(pop, pop);
@@ -1500,7 +1559,7 @@ const TimberScene = (() => {
       const g = this.guideTarget();
       if (!g) return;
       const p = this.player, gq = this.scr(g.x, g.y, g.h || 0), pq = this.scr(p.x, p.y, 0), sx = gq.x, sy = gq.y, px = pq.x, py = pq.y;
-      const on = sx > 30 && sx < W - 30 && sy > 150 && sy < STICK.y - STICK.hit;
+      const on = sx > 30 && sx < W - 30 && sy > 150 - this.ET && sy < STICK.y - STICK.hit;
       ctx.save();
       if (on) {
         const bob = Math.sin(t * 6) * 6, lift = g.label === 'COLLECT' ? 50 : g.label === 'DELIVER' ? 14 : g.label === 'GOLDEN TREE!' ? 40 : 0;
@@ -1549,19 +1608,25 @@ const TimberScene = (() => {
 
     drawHud(ctx, t, s) {
       const d = this.d;
+      const EL = this.EL, ER = this.ER, ET = this.ET;
+      ctx.save(); ctx.translate(-EL, -ET);
       const bg = ctx.createLinearGradient(0, 0, 0, 92); bg.addColorStop(0, 'rgba(10,6,40,0.6)'); bg.addColorStop(1, 'rgba(10,6,40,0)');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, 92);
+      ctx.fillStyle = bg; ctx.fillRect(0, -80, W + EL + ER, 172);
       Hud.iconBtn(ctx, this.homeBtn, 'home');
       const pulse = 1 + Math.max(0, this.hudPulse) * 0.08;
-      ctx.save(); ctx.translate(HUD_CASH.x, HUD_CASH.y); ctx.scale(pulse, pulse);
+      ctx.save(); ctx.translate(170, 36); ctx.scale(pulse, pulse);
       this.pill(ctx, 0, 0, 184, 44, 'rgba(96,230,150,0.97)', 'rgba(16,128,86,0.95)');
       D.text(ctx, '$', -70, 1, 28, '#4ade80', 'center', null);
       D.text(ctx, E.fmt(this.shown), 82, 2, 30, '#fff', 'right');
       ctx.restore();
-      D.text(ctx, '+$' + E.money(E.income(s, true)) + '/s', HUD_CASH.x, 68, 15, '#bbf7d0', 'center', null, 800);
+      D.text(ctx, '+$' + E.money(E.income(s, true)) + '/s', 170, 68, 15, '#bbf7d0', 'center', null, 800);
+      ctx.restore();
+      ctx.save(); ctx.translate(ER, -ET);
       Hud.coins(ctx, W - 16, 32);
       const sh = d.shares || 0;
       D.text(ctx, tierName(s.tier) + (sh ? '  ★' + sh : ''), W - 16, 66, 14, '#fde68a', 'right', null, 800);
+      ctx.restore();
+      ctx.save(); ctx.translate(0, -ET);
       const gl = this.goal;
       D.rr(ctx, 12, 91, W - 24, 46, 16); ctx.fillStyle = 'rgba(10,8,40,0.25)'; ctx.fill();
       D.rr(ctx, 12, 88, W - 24, 46, 16); ctx.fillStyle = this.festival ? 'rgba(130,24,52,0.8)' : 'rgba(28,20,86,0.72)'; ctx.fill();
@@ -1580,6 +1645,7 @@ const TimberScene = (() => {
         D.rr(ctx, 24, 127, W - 48, 5, 2.5); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill();
         if (prog > 0) { D.rr(ctx, 24, 127, Math.max(6, (W - 48) * prog), 5, 2.5); ctx.fillStyle = ready ? '#facc15' : '#4ade80'; ctx.fill(); }
       } else D.text(ctx, 'All goals done! Keep growing the empire.', W / 2, 111, 18, '#fde68a');
+      ctx.restore();
       for (const c of this.sFly) {
         if (c.t < 0) continue;
         const k = U.easeInOut(Math.min(1, c.t / c.dur));
@@ -1612,7 +1678,7 @@ const TimberBooth = {
   },
   draw(ctx) {
     const E = TimberEcon, d = TimberScene.d, s = TimberScene.s;
-    ctx.fillStyle = 'rgba(8,4,24,0.9)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.9)');
     D.text(ctx, 'UPGRADE BOOTH', W / 2, 70, 38, '#c4b5fd');
     D.rr(ctx, W / 2 - 100, 104, 200, 44, 22); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
     D.text(ctx, '$ ' + E.fmt(d.cash), W / 2, 127, 28, '#4ade80');
@@ -1662,7 +1728,7 @@ const TimberPrestige = {
   update(dt) { this.t += dt; },
   draw(ctx) {
     const E = TimberEcon, i = this.info, TXo = TimberExtra;
-    ctx.fillStyle = 'rgba(8,4,24,0.92)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.92)');
     D.rr(ctx, 30, 70, W - 60, 830, 30); ctx.fillStyle = '#2d1b69'; ctx.fill();
     ctx.lineWidth = 4; ctx.strokeStyle = '#fbbf24'; ctx.stroke();
     D.text(ctx, 'SELL THE COMPANY', W / 2, 122, 36, '#ffd23f');
@@ -1725,8 +1791,7 @@ const TimberWelcome = {
   },
   draw(ctx) {
     const o = this.o;
-    ctx.fillStyle = 'rgba(8,4,24,0.88)';
-    ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.88)');
     D.rr(ctx, 40, 230, W - 80, 540, 28); ctx.fillStyle = '#2d1b69'; ctx.fill();
     ctx.lineWidth = 4; ctx.strokeStyle = '#4ade80'; ctx.stroke();
     D.text(ctx, 'WELCOME BACK!', W / 2, 290, 40, '#ffd23f');
@@ -1773,7 +1838,7 @@ const TimberDaily = {
   update(dt) { this.t += dt; },
   draw(ctx) {
     const E = TimberEcon, g = this.g;
-    ctx.fillStyle = 'rgba(8,4,24,0.9)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.9)');
     TimberUI.panel(ctx, 24, 150, W - 48, 760, 'DAILY GIFT');
     D.text(ctx, this.got ? 'Enjoy your reward!' : 'Come back every day for bigger gifts', W / 2, 214, 18, '#c4b5fd', 'center', null, 800);
     const inc = Math.max(10, E.income(TimberScene.s, true));
@@ -1818,7 +1883,7 @@ const TimberQuests = {
   update(dt) { this.t += dt; },
   draw(ctx) {
     const E = TimberEcon, T = TimberScene, m = T.m;
-    ctx.fillStyle = 'rgba(8,4,24,0.9)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.9)');
     TimberUI.panel(ctx, 24, 90, W - 48, 800, 'DAILY QUESTS');
     D.text(ctx, 'New quests every day', W / 2, 160, 15, '#c4b5fd', 'center', null, 800);
     this.claims = [];
@@ -1841,11 +1906,14 @@ const TimberQuests = {
     D.button(ctx, this.close, this.t);
   },
   down(x, y) {
-    for (const b of this.claims) if (D.hit(b, x, y) && !b.disabled) b.pressed = true;
+    // claim buttons are rebuilt every frame, so remember the pressed one by index, not by object
+    this.pk = null;
+    for (const b of this.claims) if (D.hit(b, x, y) && !b.disabled) this.pk = b.idx;
     for (const b of [this.close, this.side, this.gift]) if (D.hit(b, x, y)) b.pressed = true;
   },
   up(x, y) {
-    for (const b of this.claims) { if (b.pressed && D.hit(b, x, y)) { if (TimberScene.claimQuest(b.idx)) Sfx.win(); } b.pressed = false; }
+    for (const b of this.claims) if (this.pk === b.idx && D.hit(b, x, y)) { if (TimberScene.claimQuest(b.idx)) Sfx.win(); }
+    this.pk = null;
     if (this.close.pressed && D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
     else if (this.side.pressed && D.hit(this.side, x, y)) { Sfx.click(); Game.show(TimberSideRewards); }
     else if (this.gift.pressed && D.hit(this.gift, x, y) && TimberScene.giftPending) { Sfx.click(); Game.show(TimberDaily); }
@@ -1859,7 +1927,7 @@ const TimberSideRewards = {
   enter() { this.t = 0; this.close = { x: W / 2 - 100, y: 836, w: 200, h: 56, label: 'BACK', size: 22, color: '#6366f1', dark: '#4338ca' }; },
   update(dt) { this.t += dt; },
   draw(ctx) {
-    ctx.fillStyle = 'rgba(8,4,24,0.92)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.92)');
     TimberUI.panel(ctx, 20, 60, W - 40, 850, 'SIDE GAME REWARDS');
     D.text(ctx, 'Beat a side game to unlock its Timber reward', W / 2, 128, 14, '#c4b5fd', 'center', null, 800);
     const names = {}; for (const mo of MODES) names[mo.id] = mo.name;
@@ -1897,7 +1965,7 @@ const TimberWardrobe = {
     const T = TimberScene, m = T.m;
     // dim only the bottom: the lumberjack shows through the top
     const g = ctx.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, 'rgba(8,4,24,0.8)'); g.addColorStop(0.35, 'rgba(8,4,24,0.25)'); g.addColorStop(1, 'rgba(8,4,24,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, 380);
+    ctx.fillStyle = g; ctx.fillRect(-Game.ext.l, -Game.ext.t, W + Game.ext.l + Game.ext.r, 380 + Game.ext.t);
     D.text(ctx, 'WARDROBE', W / 2, 46, 34, '#ffd23f');
     Hud.coins(ctx, W - 16, 100);
     // tabs
@@ -1906,7 +1974,7 @@ const TimberWardrobe = {
       D.rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fillStyle = this.tab === b.k ? '#f59e0b' : '#3b2a85'; ctx.fill();
       D.text(ctx, { hat: 'HATS', shirt: 'SHIRTS', axe: 'AXES', pet: 'PETS' }[b.k], b.x + b.w / 2, b.y + 25, 19, '#fff', 'center', null, 900);
     }
-    D.rr(ctx, 0, 456, W, H - 456, 0); ctx.fillStyle = '#241552'; ctx.fill();
+    ctx.fillStyle = '#241552'; ctx.fillRect(-Game.ext.l, 456, W + Game.ext.l + Game.ext.r, H - 456 + Game.ext.b);
     this.cards = [];
     const list = this.items();
     list.forEach((it, i) => {
@@ -1989,7 +2057,7 @@ const TimberSettings = {
   update(dt) { this.t += dt; },
   draw(ctx) {
     const T = TimberScene, o = T.m.opts, TMe = TimberMeta;
-    ctx.fillStyle = 'rgba(8,4,24,0.9)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.9)');
     TimberUI.panel(ctx, 24, 140, W - 48, 540, 'TIMBER SETTINGS');
     D.text(ctx, 'It is ' + TMe.phaseName(T.tod) + (T.festival ? ' - Winter Festival!' : ''), W / 2, 206, 18, '#c4b5fd', 'center', null, 800);
     for (const r2 of this.rows) {
@@ -2036,7 +2104,7 @@ const TimberManagers = {
   update(dt) { this.t += dt; if (this.lastT > 0) this.lastT -= dt; },
   draw(ctx) {
     const E = TimberEcon, T = TimberScene, TXo = TimberExtra, st = T.x.mgr;
-    ctx.fillStyle = 'rgba(8,4,24,0.93)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.93)');
     TimberUI.panel(ctx, 14, 30, W - 28, 890, 'MANAGERS');
     Hud.coins(ctx, W - 22, 112);
     D.rr(ctx, 26, 92, 160, 40, 20); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fill(); D.text(ctx, '$ ' + E.fmt(T.d.cash), 106, 113, 22, '#4ade80', 'center', null, 900);
@@ -2070,18 +2138,21 @@ const TimberManagers = {
     }
     D.button(ctx, this.close, this.t);
   },
-  down(x, y) { for (const b of this.btns.concat([this.close])) if (D.hit(b, x, y) && !b.disabled) b.pressed = true; },
+  // buttons are rebuilt every frame, so remember the pressed one by a key, not by object
+  btnKey(b) { return b === this.close ? 'close' : b.kind + ':' + (b.id || b.pay); },
+  down(x, y) { this.pk = null; for (const b of this.btns.concat([this.close])) if (D.hit(b, x, y) && !b.disabled) this.pk = this.btnKey(b); },
   up(x, y) {
-    const T = TimberScene;
+    const T = TimberScene, pk = this.pk;
+    this.pk = null;
     for (const b of this.btns.concat([this.close])) {
-      if (b.pressed && D.hit(b, x, y)) {
+      if (pk && this.btnKey(b) === pk && D.hit(b, x, y)) {
         Sfx.click();
         if (b === this.close) { Game.overlay = null; }
         else if (b.kind === 'hire') T.hireManager(b.id);
         else if (b.kind === 'up') T.upgradeManager(b.id);
         else if (b.kind === 'chest') { const res = T.buyChest(b.pay); if (res) { this.last = res; this.lastT = 6; } }
+        break;
       }
-      b.pressed = false;
     }
   },
   key(k) { if (k === 'Escape') Game.overlay = null; },
@@ -2094,7 +2165,7 @@ const TimberLab = {
   statText(n) { return n.stat === 'carry' ? '+' + n.amount + ' carry' : '+' + Math.round(n.amount * 100) + '% ' + ({ mach: 'machine speed', cust: 'customers', price: 'prices', chop: 'chop speed', walk: 'move speed' })[n.stat]; },
   draw(ctx) {
     const E = TimberEcon, T = TimberScene, TXo = TimberExtra, st = T.x.research, now = Date.now();
-    ctx.fillStyle = 'rgba(8,4,24,0.93)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.93)');
     TimberUI.panel(ctx, 10, 30, W - 20, 890, 'RESEARCH LAB');
     D.text(ctx, 'Logs in the mill: ' + E.fmt(T.d.mill) + '   |   research stays forever', W / 2, 96, 16, '#fde68a', 'center', null, 900);
     if (st.active) { const n = TXo.nodeById(st.active.id), k = (now - st.active.from) / (st.active.until - st.active.from); D.rr(ctx, 24, 114, W - 48, 40, 14); ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fill(); D.text(ctx, 'Researching ' + n.name, 40, 128, 15, '#fff', 'left', null, 900); D.text(ctx, TXo.fmtClock((st.active.until - now) / 1000), W - 40, 128, 15, '#fde047', 'right', null, 900); TimberUI.bar(ctx, 40, 142, W - 80, 7, k, '#38bdf8'); }
@@ -2137,7 +2208,7 @@ const TimberTrader = {
   update(dt) { this.t += dt; },
   draw(ctx) {
     const E = TimberEcon, T = TimberScene, TXo = TimberExtra;
-    ctx.fillStyle = 'rgba(8,4,24,0.93)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.93)');
     TimberUI.panel(ctx, 24, 100, W - 48, 790, 'THE TRADER');
     Hud.coins(ctx, W - 36, 160);
     if (!T.trader) { D.text(ctx, 'The trader has left town.', W / 2, 420, 24, '#fff'); this.btns = []; D.button(ctx, this.close, this.t); return; }
@@ -2157,9 +2228,11 @@ const TimberTrader = {
     });
     D.button(ctx, this.close, this.t);
   },
-  down(x, y) { for (const b of this.btns.concat([this.close])) if (D.hit(b, x, y) && !b.disabled) b.pressed = true; },
+  // buttons are rebuilt every frame, so remember the pressed one by index, not by object
+  down(x, y) { this.pk = null; for (const b of this.btns.concat([this.close])) if (D.hit(b, x, y) && !b.disabled) this.pk = b === this.close ? 'close' : b.idx; },
   up(x, y) {
-    for (const b of this.btns.concat([this.close])) { if (b.pressed && D.hit(b, x, y)) { Sfx.click(); if (b === this.close) Game.overlay = null; else TimberScene.buyDeal(b.idx); } b.pressed = false; }
+    const pk = this.pk; this.pk = null;
+    for (const b of this.btns.concat([this.close])) if (pk !== null && (b === this.close ? 'close' : b.idx) === pk && D.hit(b, x, y)) { Sfx.click(); if (b === this.close) Game.overlay = null; else TimberScene.buyDeal(b.idx); break; }
   },
   key(k) { if (k === 'Escape') Game.overlay = null; },
 };
@@ -2170,7 +2243,7 @@ const TimberRushResult = {
   update(dt) { this.t += dt; },
   draw(ctx) {
     const o = this.o, cols = { none: '#94a3b8', bronze: '#cd7f32', silver: '#cbd5e1', gold: '#fbbf24' };
-    ctx.fillStyle = 'rgba(8,4,24,0.92)'; ctx.fillRect(0, 0, W, H);
+    Game.fillAll(ctx, 'rgba(8,4,24,0.92)');
     TimberUI.panel(ctx, 40, 200, W - 80, 640, 'LUMBER RUSH!');
     D.text(ctx, 'Your score', W / 2, 290, 20, '#c4b5fd', 'center', null, 800);
     D.text(ctx, String(o.score), W / 2, 350, 72, '#fde047');
@@ -2186,3 +2259,6 @@ const TimberRushResult = {
   up(x, y) { if (this.ok.pressed && D.hit(this.ok, x, y)) { Sfx.click(); Game.overlay = null; } this.ok.pressed = false; },
   key(k) { if (k === 'Enter' || k === 'Escape') Game.overlay = null; },
 };
+
+// overlays that dim the whole window themselves: Game lets the 3D world show through behind them
+for (const o of [TimberBooth, TimberPrestige, TimberWelcome, TimberDaily, TimberQuests, TimberSideRewards, TimberWardrobe, TimberSettings, TimberManagers, TimberLab, TimberTrader, TimberRushResult]) o.timber = true;

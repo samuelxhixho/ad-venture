@@ -205,6 +205,11 @@
     return fallback;
   }
 
-  const api = { generate, solve, build, covers, CAP, randomWinRate, smartWinRate };
+  // Bolt Board mixes both kinds: every 3rd level (3, 6, 9...) is a screw-plate level (ScrewGen), the rest are bolt levels.
+  const isScrew = n => n % 3 === 0;
+  const screwIndex = n => n / 3;                 // 1-based index for ScrewGen.generate
+  const boltIndex = n => n - Math.floor(n / 3);  // 1-based index for BoltGen.generate
+
+  const api = { generate, isScrew, screwIndex, boltIndex, solve, build, covers, CAP, randomWinRate, smartWinRate };
   if (typeof module !== 'undefined') module.exports = api; else root.BoltGen = api;
 })(typeof window !== 'undefined' ? window : globalThis);

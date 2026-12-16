@@ -1,7 +1,13 @@
 // SCREW PUZZLE: every level must be solvable (replayed move by move with the rules), deterministic, inside the board,
 // and a fixed "lowest id first" tap order must deadlock on most harder levels (so ordering matters).
 const G = require('../src/screw-gen.js');
+const BG = require('../src/bolt-gen.js');
 let fails = 0, stuckHard = 0, hard = 0;
+// merged Bolt Board sequence: every 3rd level is a screw level; indices stay in step
+for (let n = 1; n <= 60; n++) {
+  if (BG.isScrew(n) ? !Number.isInteger(BG.screwIndex(n)) || BG.screwIndex(n) !== n / 3 : BG.boltIndex(n) !== n - Math.floor(n / 3)) fails++;
+}
+if (BG.boltIndex(1) !== 1 || BG.boltIndex(4) !== 3 || BG.screwIndex(3) !== 1) { fails++; console.log('FAIL: interleave'); }
 const t0 = Date.now();
 for (let lv = 1; lv <= 40; lv++) {
   const L = G.generate(lv), L2 = G.generate(lv);

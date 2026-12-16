@@ -28,7 +28,7 @@ wheel, a daily challenge and reward chests.
 
 | Mode | What you do | Levels |
 |---|---|---|
-| **PIN RESCUE** | Pull pins in the right order. Gold to the hero, lava away from him. Water + lava = stone, lava kills goblins. | 30 hand-made (then remixed/mirrored, stricter) |
+| **PIN RESCUE** | Pull pins in the right order. Gold to the hero, lava away from him. Water + lava = stone, lava kills goblins. Every 3rd level is a water/lava/stone "Thirsty Hero" puzzle. | 30 classic + water levels mixed 2:1 (then remixed/mirrored, stricter) |
 | **GATE RUSH** | Drag to steer a crowd through math gates (+, -, x, ÷), dodge saws, squeeze through gap walls, beat red squads and a boss, climb the bonus stairs. | Endless, generated |
 | **POWER TOWER** | Tap rooms to fight what's inside. Only smaller numbers can be beaten. Potions (+/x) and traps (-/÷), boss on top. | Endless, generated + solver-checked |
 | **DOODLE SHIELD** | Draw one line; it freezes. Survive a bee swarm for 7 seconds. Bees path-find around walls. Less ink = more stars. | 30 hand-made (then harder remixes) |
@@ -36,7 +36,7 @@ wheel, a daily challenge and reward chests.
 | **JAM BUSTER** | Tap cars to drive them out of a parking jam. Crash 3 times and you lose. | Endless, generated + solvability-checked |
 | **MERGE ARMY** | Buy swordsmen and archers, drag equal units together to merge (2.2x stronger), then watch the auto-battle. | Endless, balanced by simulating a simple player |
 | **SNIP & SNACK** | Swipe across ropes to cut them; swing and drop the apple into the hero's basket past ramps, pegs, spikes and bombs. | 30 seed-searched layouts (then mirrored remixes), each checked solvable with forgiving timing |
-| **BOLT BOARD** | Unscrew bolts that are not covered by a plate into a 5-slot tray; 3 of a color vanish; tray full = lose. Undo and extra slot. | Endless, generated + solver-checked |
+| **BOLT BOARD** | Unscrew bolts that are not covered by a plate into a 5-slot tray; 3 of a color vanish; tray full = lose. Undo and extra slot. Every 3rd level is a screw-plate puzzle: unscrew plates in the right order. | Endless, generated + solver-checked |
 | **PERFECT STACK** | Tap to drop the sliding block; only the overlap stays; perfect drops snap and regrow the block. | Endless, tuned by simulating a human with timing noise |
 | **HUNGRY HOLE** | Drag a hole around a park, swallow anything smaller than it, grow, clear everything before the timer ends. | Endless, generated (always fully eatable) |
 
@@ -94,7 +94,7 @@ with the same key.
 - `src/main.js` - game shell (canvas scaling, input, scenes), home, mode hub, shop, settings, results, daily, intro
 - `src/util.js` - drawing helpers, hero/goblin art, skins, save data, sound effects
 - `src/music.js` - chiptune engine + vibration; `src/meta.js` - stats, achievements, lucky wheel
-- `src/pin-sim.js` / `pin-levels.js` / `pin.js` - particle physics, levels, scene
+- `src/pin-sim.js` / `pin-levels.js` / `pin2-levels.js` / `pin-water.js` / `pin.js` - particle physics, classic and water levels, scene
 - `src/runner-gen.js` / `runner.js` - Gate Rush generator and pseudo-3D scene
 - `src/tower-gen.js` / `tower.js` - Power Tower generator + optimal solver, scene
 - `src/doodle-sim.js` / `doodle-levels.js` / `doodle.js` - bees with flow-field pathfinding, levels, scene

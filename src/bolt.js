@@ -1,7 +1,7 @@
 // BOLT BOARD scene: unscrew free bolts into the tray. Three of a color vanish. Don't overflow the tray.
 'use strict';
 
-const BoltScene = (() => {
+const BoltClassic = (() => {
   const COLORS = ['#ef4444', '#3b82f6', '#facc15', '#22c55e', '#a855f7', '#f97316'];
   const DARK = ['#991b1b', '#1d4ed8', '#a16207', '#15803d', '#6b21a8', '#c2410c'];
   const PLATE = ['#94a3b8', '#a8a29e', '#7dd3fc', '#fda4af', '#86efac', '#fcd34d'];
@@ -12,7 +12,7 @@ const BoltScene = (() => {
     bars: ['#5877d8', '#1f2766'],
     enter(level) {
       this.levelNo = level || 1;
-      this.L = BoltGen.generate(this.levelNo);
+      this.L = BoltGen.generate(BoltGen.boltIndex(this.levelNo));
       this.bolts = this.L.bolts.map(b => Object.assign({}, b, { removed: false, anim: null, spin: 0 }));
       this.plates = this.L.plates.map(p => Object.assign({}, p, { fall: null, shake: 0, left: p.n }));
       this.tray = [];           // {color, id, arrived, x, y, t, from}

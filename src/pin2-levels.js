@@ -77,7 +77,12 @@
     return lvl;
   }
 
-  const api = { LEVELS, SEEDS, build, get, count: LEVELS.length };
+  // Pin Rescue mixes both kinds: every 3rd level (3, 6, 9...) is a water level, the others are classic levels.
+  const isWater = n => n % 3 === 0;
+  const waterIndex = n => n / 3;                 // 1-based index into Pin2Levels.get
+  const pinIndex = n => n - Math.floor(n / 3);   // 1-based index into PinLevels.get
+
+  const api = { LEVELS, SEEDS, build, get, isWater, waterIndex, pinIndex, count: LEVELS.length };
   root.Pin2Levels = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

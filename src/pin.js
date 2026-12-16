@@ -3,9 +3,13 @@
 
 const PinScene = {
   bars: ['#2a2150', '#14102b'],
+  classicBars: ['#2a2150', '#14102b'],
   enter(level) {
     this.levelNo = level || 1;
-    this.level = PinLevels.get(this.levelNo);
+    // every 3rd level is a water/lava/stone puzzle (Pin2Levels), the rest are the classic gold levels
+    this.water = Pin2Levels.isWater(this.levelNo);
+    this.level = this.water ? Pin2Levels.get(Pin2Levels.waterIndex(this.levelNo)) : PinLevels.get(Pin2Levels.pinIndex(this.levelNo));
+    this.bars = this.water ? PinWater.bars : PinScene.classicBars;
     this.S = PinSim.create(this.level, { mirror: this.level.mirror });
     this.fx = [];
     this.floats = [];
@@ -59,6 +63,7 @@ const PinScene = {
   },
 
   onEvent(e) {
+    if (this.water && PinWater.onEvent(this, e)) return;
     switch (e.type) {
       case 'pull': Sfx.pin(); D.burst(this.fx, e.x, e.y, '#e5e7eb', 6, 150, 4); Fx.ring(this.fx, e.x, e.y, '#fff', 30); break;
       case 'coin':
@@ -106,7 +111,7 @@ const PinScene = {
     const reward = Math.floor((40 + this.levelNo * 8 + S.hero.gold) * Save.incomeMult());
     // stars: how much of the gold you grabbed (goblin-only levels always 3)
     const ratio = S.goldTotal ? S.hero.gold / S.goldTotal : 1;
-    const stars = !win ? 0 : ratio >= 0.85 || !S.goldTotal ? 3 : ratio >= 0.6 ? 2 : 1;
+    const stars = !win ? 0 : this.water ? PinWater.stars(S) : ratio >= 0.85 || !S.goldTotal ? 3 : ratio >= 0.6 ? 2 : 1;
     if (win) {
       Save.data.stars = Save.data.stars || {};
       Save.data.stars['pin' + this.levelNo] = Math.max(Save.data.stars['pin' + this.levelNo] || 0, stars);
@@ -114,7 +119,7 @@ const PinScene = {
     Game.show(Result, {
       win, mode: 'pin', level: this.levelNo, reward, scene: PinScene, stars,
       reason: S.reason,
-      stats: win ? [['Gold grabbed', S.hero.gold + ' / ' + S.goldTotal]] : null,
+      stats: win ? [[this.water && S.collect === 'water' ? 'Water collected' : this.water ? 'Gold collected' : 'Gold grabbed', S.hero.gold + ' / ' + S.goldTotal]] : null,
     });
   },
 

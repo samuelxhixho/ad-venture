@@ -37,7 +37,10 @@ const U = {
 // ---------- drawing ----------
 const D = {
   rr(ctx, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
+    // Negative sizes (very thin pieces) would give a negative radius, which makes arcTo throw.
+    if (w < 0) { x += w; w = -w; }
+    if (h < 0) { y += h; h = -h; }
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -323,8 +326,8 @@ const Save = {
   defaults() {
     return {
       coins: 0,
-      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1, jam: 1, merge: 1, hole: 1, rope: 1, bolt: 1, stack: 1, pin2: 1, bridge: 1, ball: 1, park: 1, crowd: 1, knife: 1, screw: 1 }, // next level to play
-      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0, jam: 0, merge: 0, hole: 0, rope: 0, bolt: 0, stack: 0, pin2: 0, bridge: 0, ball: 0, park: 0, crowd: 0, knife: 0, screw: 0 },  // highest cleared
+      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1, jam: 1, merge: 1, hole: 1, rope: 1, bolt: 1, stack: 1, bridge: 1, ball: 1, park: 1, crowd: 1, knife: 1 }, // next level to play
+      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0, jam: 0, merge: 0, hole: 0, rope: 0, bolt: 0, stack: 0, bridge: 0, ball: 0, park: 0, crowd: 0, knife: 0 },  // highest cleared
       stars: {},
       skins: ['rookie'],
       skin: 'rookie',
