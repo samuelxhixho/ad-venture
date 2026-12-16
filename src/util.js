@@ -253,7 +253,7 @@ const D = {
       const p = list[i];
       p.t += dt;
       if (p.t >= p.life) { list.splice(i, 1); continue; }
-      p.vy += 700 * dt;
+      if (!p.noGrav) p.vy += 700 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
@@ -261,6 +261,7 @@ const D = {
   drawFx(ctx, list) {
     for (const p of list) {
       const k = 1 - p.t / p.life;
+      if (p.shape && typeof Fx !== 'undefined') { Fx.shape(ctx, p, k); continue; }
       ctx.globalAlpha = k;
       ctx.fillStyle = p.color;
       ctx.beginPath();
@@ -295,6 +296,7 @@ const D = {
     g.addColorStop(1, bottom);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    if (typeof Fx !== 'undefined') Fx.ambient(ctx);
   },
 };
 
@@ -321,8 +323,8 @@ const Save = {
   defaults() {
     return {
       coins: 0,
-      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1, jam: 1, merge: 1, hole: 1, rope: 1, bolt: 1, stack: 1 }, // next level to play
-      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0, jam: 0, merge: 0, hole: 0, rope: 0, bolt: 0, stack: 0 },  // highest cleared
+      level: { pin: 1, runner: 1, tower: 1, doodle: 1, sort: 1, jam: 1, merge: 1, hole: 1, rope: 1, bolt: 1, stack: 1, pin2: 1, bridge: 1, ball: 1, park: 1, crowd: 1, knife: 1, screw: 1 }, // next level to play
+      best: { pin: 0, runner: 0, tower: 0, doodle: 0, sort: 0, jam: 0, merge: 0, hole: 0, rope: 0, bolt: 0, stack: 0, pin2: 0, bridge: 0, ball: 0, park: 0, crowd: 0, knife: 0, screw: 0 },  // highest cleared
       stars: {},
       skins: ['rookie'],
       skin: 'rookie',

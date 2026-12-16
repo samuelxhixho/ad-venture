@@ -53,6 +53,7 @@ const RunnerScene = (() => {
       this.result = null;
       this.shownResult = false;
       this.stairsN = 0;
+      this.banner = null;
       this.reason = '';
       Hud.makeBarButtons(this);
       this.decor = [];
@@ -114,6 +115,7 @@ const RunnerScene = (() => {
       this.t += dt;
       D.updFx(this.fx, dt);
       D.updFloat(this.floats, dt);
+      this.banner = Fx.updBanner(this.banner, dt);
       if (paused) return;
       if (this.result) {
         this.endT += dt;
@@ -266,7 +268,8 @@ const RunnerScene = (() => {
         s.left = 0;
         this.phase = 'run';
         this.battle = null;
-        D.floater(this.floats, W / 2, 520, 'WIPED THEM!', '#ffd23f', 32);
+        this.banner = Fx.banner('WIPED THEM!', '#ffd23f', 420, 1.0);
+        Fx.ding(1);
       }
     },
 
@@ -293,7 +296,9 @@ const RunnerScene = (() => {
         Game.shake(14, 0.5);
         const p = this.proj(0, b.z, 60);
         if (p) D.burst(this.fx, p.x, p.y, '#4ade80', 40, 500, 8);
-        D.floater(this.floats, W / 2, 420, 'BOSS DOWN!', '#ffd23f', 44);
+        this.banner = Fx.banner('BOSS DOWN!', '#ffd23f', 380, 1.4);
+        Fx.confetti(this.fx, W / 2, 560, 60, 600);
+        Fx.stars(this.fx, W / 2, 520, 10);
         this.phase = 'stairs';
         this.stairsN = this.N;
       }
@@ -334,6 +339,7 @@ const RunnerScene = (() => {
       this.phase = 'done';
       this.endT = 0.5;
       Sfx.hurt();
+      this.banner = Fx.banner('CRUSHED!', '#ff4d6d', 400, 1.2);
       Game.shake(10, 0.3);
     },
 
@@ -357,6 +363,9 @@ const RunnerScene = (() => {
       g.addColorStop(1, '#c9f0ff');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, HZ + 40);
+      const sun = ctx.createRadialGradient(400, 150, 10, 400, 150, 160);
+      sun.addColorStop(0, 'rgba(255,250,210,0.95)'); sun.addColorStop(0.3, 'rgba(255,240,170,0.45)'); sun.addColorStop(1, 'rgba(255,240,170,0)');
+      ctx.fillStyle = sun; ctx.fillRect(240, 0, 300, HZ + 40);
       // distant hills
       ctx.fillStyle = '#7fc8a9';
       ctx.beginPath();
@@ -400,9 +409,11 @@ const RunnerScene = (() => {
       D.drawFloat(ctx, this.floats);
       Hud.bar(ctx, this, 'Level ' + this.levelNo);
       this.drawProgress(ctx);
+      Fx.drawBanner(ctx, this.banner);
       if (this.phase === 'intro') this.drawIntro(ctx);
       if (this.phase === 'stairs' || (this.phase === 'done' && this.result === 'win')) {
-        D.text(ctx, 'x' + this.mult.toFixed(1), W / 2, 200, 60, '#ffd23f');
+        const sc = 1 + Math.max(0, 1 - (this.t * 4) % 1) * 0.0;
+        D.text(ctx, 'x' + this.mult.toFixed(1), W / 2, 200, 60 * sc, '#ffd23f');
       }
     },
 
@@ -660,35 +671,23 @@ const RunnerScene = (() => {
     },
 
     drawProgress(ctx) {
-      const y = 104;
       const total = this.boss.z;
-      const k = U.clamp(this.z / total, 0, 1);
-      D.rr(ctx, 70, y - 8, W - 140, 16, 8);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fill();
-      D.rr(ctx, 70, y - 8, Math.max(16, (W - 140) * k), 16, 8);
-      ctx.fillStyle = '#ffd23f';
-      ctx.fill();
-      D.text(ctx, 'BOSS', W - 40, y + 1, 16, '#e9d5ff');
+      Fx.bar(ctx, 20, 92, W - 150, 26, U.clamp(this.z / total, 0, 1), '#ffd23f');
+      Fx.infoPill(ctx, 'BOSS', W - 66, 105, 16, { minW: 100, tint: 'rgba(168,85,247,0.7)', bottom: 'rgba(76,29,149,0.85)' });
     },
 
     drawIntro(ctx) {
-      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
       ctx.fillRect(0, 0, W, H);
       D.text(ctx, 'HOLD & DRAG', W / 2, 420, 52, '#fff');
-      D.text(ctx, 'to steer your crowd', W / 2, 470, 26, '#fff');
-      const k = Math.sin(this.t * 3);
-      const hx = W / 2 + k * 110, hy = 840;
+      Fx.infoPill(ctx, 'to steer your crowd', W / 2, 478, 22, { minW: 300 });
+      const hy = 840;
       ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 6;
       ctx.setLineDash([12, 12]);
       ctx.beginPath(); ctx.moveTo(W / 2 - 120, hy - 10); ctx.lineTo(W / 2 + 120, hy - 10); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#fff';
-      ctx.strokeStyle = '#1b1440';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(hx, hy + 20, 16, 20, 0, 0, 7); ctx.fill(); ctx.stroke();
-      D.rr(ctx, hx - 6, hy - 10, 12, 30, 6); ctx.fill(); ctx.stroke();
+      Fx.finger(ctx, W / 2 - 110, hy - 10, W / 2 + 110, hy - 10);
       if (this.levelNo % 4 === 2) Hud.adBanner(ctx, AD_TAGLINES[this.levelNo % AD_TAGLINES.length], 300, this.t);
     },
 

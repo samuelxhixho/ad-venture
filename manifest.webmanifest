@@ -1,7 +1,7 @@
 {
-  "name": "AD-VENTURE: The Games From The Ads",
+  "name": "AD-VENTURE: Timber Tycoon + 11 ad games",
   "short_name": "AD-VENTURE",
-  "description": "The games from the ads, actually playable.",
+  "description": "Timber Tycoon, an idle lumberjack empire: chop trees, sell furniture, grow your shop. Plus 11 side games from the ads, actually playable.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

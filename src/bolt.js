@@ -9,7 +9,7 @@ const BoltScene = (() => {
   const TRAY_Y = 718, SLOT = 70;
 
   return {
-    bars: ['#334155', '#0f172a'],
+    bars: ['#5877d8', '#1f2766'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = BoltGen.generate(this.levelNo);
@@ -27,6 +27,8 @@ const BoltScene = (() => {
       this.endT = 0;
       this.shown = false;
       this.taps = 0;
+      this.banner = null;
+      this.combo = 0;
       Hud.makeBarButtons(this);
       this.undoBtn = { x: 40, y: 840, w: 140, h: 70, label: 'UNDO', size: 26, color: '#6366f1', dark: '#4338ca' };
       this.slotBtn = { x: W - 230, y: 840, w: 190, h: 70, label: '+SLOT 60', size: 24, color: '#f59e0b', dark: '#b45309' };
@@ -55,6 +57,7 @@ const BoltScene = (() => {
       this.t += dt;
       D.updFx(this.fx, dt);
       D.updFloat(this.floats, dt);
+      this.banner = Fx.updBanner(this.banner, dt);
       if (paused) return;
       for (const b of this.bolts) {
         if (b.anim) {
@@ -92,6 +95,9 @@ const BoltScene = (() => {
         Sfx.power();
         buzz(30);
         D.burst(this.fx, px, py, COLORS[e.color], 22, 320, 5);
+        Fx.ring(this.fx, px, py, COLORS[e.color], 70);
+        Fx.stars(this.fx, px, py, 6);
+        Fx.ding(this.combo++);
         D.floater(this.floats, px, py - 50, '+3', '#7cf0a0', 30);
       }
       this.checkEnd();
@@ -103,13 +109,14 @@ const BoltScene = (() => {
       if (this.bolts.every(b => b.removed) && !pending && this.tray.length === 0) {
         this.result = 'win';
         Sfx.win();
-        D.floater(this.floats, W / 2, 400, 'ALL UNBOLTED!', '#ffd23f', 46);
-        D.burst(this.fx, W / 2, 420, '#ffd23f', 40, 450, 6);
+        this.banner = Fx.banner('ALL UNBOLTED!', '#ffd23f', 400, 1.4);
+        Fx.confetti(this.fx, W / 2, 600, 60, 600);
+        Game.shake(6, 0.3);
       } else if (!pending && this.tray.length >= this.cap && this.tray.every(e => e.arrived)) {
         this.result = 'lose';
         Sfx.hurt();
         Game.shake(8, 0.3);
-        D.floater(this.floats, W / 2, 400, 'TRAY FULL!', '#ff2d55', 50);
+        this.banner = Fx.banner('TRAY FULL!', '#ff4d6d', 400, 1.3);
       }
     },
 
@@ -131,17 +138,21 @@ const BoltScene = (() => {
 
     // ---------- drawing ----------
     draw(ctx) {
-      D.bg(ctx, '#334155', '#0f172a');
-      // workbench dots
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      for (let y = 120; y < 700; y += 40) for (let x = 20; x < W; x += 40) ctx.fillRect(x, y, 4, 4);
+      D.bg(ctx, '#5877d8', '#1f2766');
+      // pegboard: a grid of little holes with a soft highlight
+      for (let y = 140; y < 700; y += 40) for (let x = 20; x < W; x += 40) {
+        ctx.fillStyle = 'rgba(10,14,60,0.35)'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(x - 1, y + 1.5, 3, 0, 3.14); ctx.fill();
+      }
       for (const p of this.plates) {
         if (p.fall && p.fall.y > 800) continue;
         this.drawPlate(ctx, p);
         if (p.fall) continue;
         for (const b of this.bolts) {
           if (b.plate !== p.layer || b.removed || b.anim) continue;
-          this.drawBoltAt(ctx, b.x, b.y, b.color, 1, b.spin, !this.isFree(b));
+          const free = this.isFree(b);
+          if (free && !this.result) { ctx.fillStyle = `rgba(255,255,255,${0.1 + Math.sin(this.t * 4 + b.id) * 0.05})`; ctx.beginPath(); ctx.arc(b.x, b.y, 24, 0, 7); ctx.fill(); }
+          this.drawBoltAt(ctx, b.x, b.y, b.color, 1, b.spin, !free);
         }
       }
       // hint
@@ -155,8 +166,13 @@ const BoltScene = (() => {
       D.drawFloat(ctx, this.floats);
       Hud.bar(ctx, this, 'Level ' + this.levelNo);
       const left = this.bolts.filter(b => !b.removed).length;
-      D.text(ctx, `${left} bolts left`, W - 30, 115, 22, '#fff', 'right');
-      if (this.levelNo <= 2 && this.taps === 0) D.text(ctx, 'Tap a bolt. Match 3 colors!', W / 2, 160, 22, '#fff', 'center', null);
+      Fx.infoPill(ctx, `${left} bolts left`, W - 110, 114, 20, { minW: 170 });
+      Fx.drawBanner(ctx, this.banner);
+      if (this.levelNo <= 2 && this.taps === 0) {
+        Fx.infoPill(ctx, 'Tap a bolt. Match 3 colors!', W / 2, 168, 20, { minW: 360 });
+        const fb = this.bolts.find(b => !b.removed && this.isFree(b));
+        if (fb) Fx.finger(ctx, fb.x, fb.y);
+      } else if (this.levelNo <= 2 && this.tray.length >= this.cap - 1 && !this.result) Fx.infoPill(ctx, 'Tray almost full!', W / 2, 168, 20, { minW: 280, tint: 'rgba(255,90,100,0.85)', bottom: 'rgba(160,20,50,0.9)' });
       this.undoBtn.disabled = !this.history.length || !!this.result || this.bolts.some(b => b.anim);
       this.slotBtn.disabled = this.extraUsed || Save.data.coins < 60 || !!this.result;
       this.slotBtn.label = this.extraUsed ? 'USED' : '+SLOT 60';
@@ -189,8 +205,11 @@ const BoltScene = (() => {
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(15,23,42,0.6)';
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
       D.rr(ctx, -p.w / 2 + 8, -p.h / 2 + 5, p.w - 16, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      D.rr(ctx, -p.w / 2 + 6, p.h / 2 - 14, p.w - 12, 8, 4);
       ctx.fill();
       ctx.restore();
       // holes of unscrewed bolts + bolts still in this plate
@@ -209,22 +228,34 @@ const BoltScene = (() => {
     drawTray(ctx) {
       const n = this.cap, gap = 8;
       const total = n * SLOT + (n - 1) * gap;
+      const danger = this.tray.length >= n - 1 && !this.result;
+      const shake = danger ? Math.sin(this.t * 30) * 1.5 : 0;
+      ctx.save();
+      ctx.translate(shake, 0);
+      D.rr(ctx, (W - total) / 2 - 14, TRAY_Y - 8, total + 28, SLOT + 24, 20);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill();
       D.rr(ctx, (W - total) / 2 - 14, TRAY_Y - 12, total + 28, SLOT + 24, 20);
-      ctx.fillStyle = '#0b1220';
+      const tg = ctx.createLinearGradient(0, TRAY_Y - 12, 0, TRAY_Y + SLOT + 12);
+      tg.addColorStop(0, '#94a3b8'); tg.addColorStop(1, '#475569');
+      ctx.fillStyle = tg;
       ctx.fill();
       ctx.lineWidth = 4;
-      const danger = this.tray.length >= n - 1 && !this.result;
-      ctx.strokeStyle = danger ? '#ef4444' : '#475569';
+      ctx.strokeStyle = danger ? (Math.sin(this.t * 10) > 0 ? '#ff4d6d' : '#fb7185') : '#cbd5e1';
       ctx.stroke();
       for (let i = 0; i < n; i++) {
         D.rr(ctx, this.slotX(i) - SLOT / 2, TRAY_Y, SLOT, SLOT, 14);
-        ctx.fillStyle = 'rgba(255,255,255,0.07)';
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+        D.rr(ctx, this.slotX(i) - SLOT / 2 + 3, TRAY_Y + 3, SLOT - 6, SLOT * 0.3, 10);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.fill();
       }
       for (const e of this.tray) {
         if (!e.arrived) continue;
         this.drawBoltAt(ctx, e.x, TRAY_Y + SLOT / 2, e.color, 1.1, 0, false);
       }
+      ctx.restore();
     },
 
     drawFlying(ctx, b) {
@@ -251,9 +282,11 @@ const BoltScene = (() => {
       ctx.beginPath(); ctx.arc(2, 3, 17, 0, 7); ctx.fill();
       ctx.fillStyle = DARK[color];
       ctx.beginPath(); ctx.arc(0, 0, 17, 0, 7); ctx.fill();
-      ctx.fillStyle = COLORS[color];
+      const bg = ctx.createRadialGradient(-5, -7, 2, 0, 0, 16);
+      bg.addColorStop(0, Fx.shade(COLORS[color], 0.5)); bg.addColorStop(0.55, COLORS[color]); bg.addColorStop(1, Fx.shade(COLORS[color], -0.2));
+      ctx.fillStyle = bg;
       ctx.beginPath(); ctx.arc(0, -1, 14.5, 0, 7); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.beginPath(); ctx.ellipse(-5, -7, 6, 3.5, -0.5, 0, 7); ctx.fill();
       if (Save.data.symbols) {
         D.text(ctx, SYM[color], 0, 1, 17, 'rgba(255,255,255,0.95)', 'center', 'rgba(0,0,0,0.4)');

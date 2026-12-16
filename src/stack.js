@@ -2,7 +2,7 @@
 'use strict';
 
 const StackScene = {
-  bars: ['#0369a1', '#1e1b4b'],
+  bars: ['#2a9fe0', '#052e16'],
   BASE: 800, // y of the top of the base block (world, before camera)
   enter(level) {
     this.levelNo = level || 1;
@@ -18,6 +18,8 @@ const StackScene = {
     this.fx = [];
     this.floats = [];
     this.rings = [];
+    this.squashT = 0;
+    this.banner = null;
     this.result = null;
     this.endT = 0;
     this.shown = false;
@@ -38,6 +40,8 @@ const StackScene = {
     this.t += dt;
     D.updFx(this.fx, dt);
     D.updFloat(this.floats, dt);
+    this.banner = Fx.updBanner(this.banner, dt);
+    if (this.squashT > 0) this.squashT -= dt * 3;
     for (const r of this.rings) r.t += dt;
     this.rings = this.rings.filter(r => r.t < 0.5);
     for (const f of this.falling) { f.vy += 1600 * dt; f.y += f.vy * dt; f.a += f.va * dt; f.x += f.vx * dt; }
@@ -79,14 +83,17 @@ const StackScene = {
       this.streak = 0;
       Sfx.hurt();
       Game.shake(8, 0.3);
-      D.floater(this.floats, W / 2, 330 - this.cam, 'MISSED!', '#ff2d55', 54);
+      this.banner = Fx.banner('MISSED!', '#ff4d6d', 330, 1.2);
+      D.burst(this.fx, c.x, y, `hsl(${this.hue},80%,60%)`, 14, 220, 5);
       return;
     }
     if (r.cut) {
       const cutX = r.cut.x;
       this.falling.push({ x: cutX, y, w: r.cut.w, vy: 0, vx: (cutX < c.x ? -1 : 1) * 40, a: 0, va: (cutX < c.x ? -1 : 1) * 1.2, hue: this.nextHue() });
       Sfx.thud();
+      D.burst(this.fx, cutX, y + 20, `hsl(${this.hue},80%,60%)`, 6, 140, 4);
     }
+    this.squashT = 1;
     this.blocks.push({ x: r.block.x, w: r.block.w, perfect: r.perfect, hue: this.nextHue() });
     this.placed++;
     this.top = r.block;
@@ -97,8 +104,10 @@ const StackScene = {
       this.rings.push({ x: r.block.x, y, w: r.block.w, t: 0 });
       Sfx.tone(520 + Math.min(8, this.streak) * 90, 0.14, 'square', 0.1, 200);
       Sfx.tone(780 + Math.min(8, this.streak) * 90, 0.12, 'triangle', 0.08, 0, 0.07);
-      D.burst(this.fx, r.block.x, sy - this.cam, '#fff', 10, 220, 4);
+      Fx.sparkles(this.fx, r.block.x, y + 10, 10, '#fff6b0', r.block.w);
+      Fx.ring(this.fx, r.block.x, y + 19, '#fff', r.block.w * 0.5);
       D.floater(this.floats, r.block.x, y - 30, this.streak >= 3 ? 'PERFECT x' + this.streak : 'PERFECT!', '#ffd23f', 28);
+      if (this.streak >= 3 && this.streak % 3 === 0) { this.banner = Fx.banner('COMBO x' + this.streak, '#ffd23f', 300, 0.9); Game.shake(4, 0.15); }
       buzz(15);
     } else {
       Sfx.tone(300, 0.06, 'triangle', 0.09);
@@ -107,8 +116,10 @@ const StackScene = {
     if (this.placed >= this.L.target) {
       this.result = 'win';
       Sfx.win();
-      D.burst(this.fx, this.top.x, y, '#ffd23f', 40, 450, 6);
-      D.floater(this.floats, W / 2, 330 - this.cam, 'SKY HIGH!', '#ffd23f', 54);
+      Fx.confetti(this.fx, this.top.x, y, 60, 560);
+      Fx.stars(this.fx, this.top.x, y, 10);
+      Game.shake(8, 0.35);
+      this.banner = Fx.banner('SKY HIGH!', '#ffd23f', 330, 1.4);
       return;
     }
     this.spawn();
@@ -134,27 +145,53 @@ const StackScene = {
   },
 
   draw(ctx) {
-    D.bg(ctx, '#0369a1', '#1e1b4b');
+    // sky darkens and fills with stars the higher the tower gets
+    const alt = U.clamp(this.placed / Math.max(10, this.L.target), 0, 1);
+    D.bg(ctx, Fx.shade('#38bdf8', -0.55 * alt), Fx.shade('#312e81', -0.6 * alt));
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 40; i++) {
+      ctx.globalAlpha = alt * (0.3 + 0.5 * Math.abs(Math.sin(this.t * 1.5 + i)));
+      ctx.beginPath(); ctx.arc((i * 97) % W, (i * 53) % 700 + 100, 1 + (i % 3) * 0.7, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     // parallax clouds
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
     for (let i = 0; i < 6; i++) {
       const y = ((i * 190 + this.cam * 0.35) % 1100) - 100;
       const x = (i * 163 + Math.sin(this.t * 0.2 + i) * 20) % W;
       ctx.beginPath(); ctx.ellipse(x, y, 70, 22, 0, 0, 7); ctx.ellipse(x + 40, y - 14, 44, 20, 0, 0, 7); ctx.fill();
     }
+    // distant hills (slow parallax)
+    ctx.fillStyle = 'rgba(15,23,42,0.35)';
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 30) ctx.lineTo(x, 880 + this.cam * 0.25 - 50 - Math.sin(x * 0.012 + 1) * 40 - Math.sin(x * 0.03) * 14);
+    ctx.lineTo(W, H); ctx.fill();
     ctx.save();
     ctx.translate(0, this.cam);
     // ground pillar for the base
-    ctx.fillStyle = '#14532d';
+    const gg = ctx.createLinearGradient(0, this.BASE + StackGen.BH, 0, this.BASE + StackGen.BH + 300);
+    gg.addColorStop(0, '#16a34a'); gg.addColorStop(0.08, '#166534'); gg.addColorStop(1, '#052e16');
+    ctx.fillStyle = gg;
     ctx.fillRect(0, this.BASE + StackGen.BH, W, 900);
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(0, this.BASE + StackGen.BH, W, 12);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(0, this.BASE + StackGen.BH, W, 8);
+    // alignment guide: dashed edges of the top block reaching up to the sliding block
+    if (this.cur && !this.cur.drop && !this.result) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2; ctx.setLineDash([6, 8]);
+      for (const sx of [this.top.x - this.top.w / 2, this.top.x + this.top.w / 2]) { ctx.beginPath(); ctx.moveTo(sx, this.topY() - StackGen.BH); ctx.lineTo(sx, this.topY() - StackGen.BH - 130); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
     // the tower
     const wob = this.wobble > 0 ? Math.sin(this.wobble * 50) * this.wobble * 6 : 0;
     this.blocks.forEach((b, i) => {
       const y = this.BASE - i * StackGen.BH + StackGen.BH;
       const sway = wob * (i / Math.max(8, this.blocks.length));
-      this.drawBlock(ctx, b.x + sway, y - StackGen.BH, b.w, i === 0 ? 215 : b.hue === undefined ? this.hue : b.hue, i === 0);
+      if (i === this.blocks.length - 1 && this.squashT > 0 && i > 0) {
+        const [qx, qy] = Fx.squash(this.squashT, 0.12);
+        ctx.save(); ctx.translate(b.x + sway, y); ctx.scale(qx, qy); ctx.translate(-(b.x + sway), -y);
+        this.drawBlock(ctx, b.x + sway, y - StackGen.BH, b.w, b.hue === undefined ? this.hue : b.hue, false);
+        ctx.restore();
+      } else this.drawBlock(ctx, b.x + sway, y - StackGen.BH, b.w, i === 0 ? 215 : b.hue === undefined ? this.hue : b.hue, i === 0);
     });
     for (const r of this.rings) {
       ctx.globalAlpha = 1 - r.t / 0.5;
@@ -180,32 +217,36 @@ const StackScene = {
     ctx.restore();
     Hud.bar(ctx, this, 'Level ' + this.levelNo);
     // progress
-    const k = this.placed / this.L.target;
-    D.rr(ctx, 30, 100, W - 60, 22, 11); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
-    D.rr(ctx, 30, 100, Math.max(22, (W - 60) * k), 22, 11); ctx.fillStyle = '#facc15'; ctx.fill();
-    D.text(ctx, `${this.placed} / ${this.L.target} blocks`, W / 2, 111, 15, '#fff', 'center', '#1b1440');
-    if (this.streak >= 2) D.text(ctx, 'COMBO x' + this.streak, W / 2, 150, 24, '#ffd23f');
-    if (this.levelNo <= 2 && this.placed < 2 && !this.result) D.text(ctx, 'Tap to drop. Line it up!', W / 2, 190, 24, '#fff', 'center', null);
+    Fx.bar(ctx, 30, 96, W - 60, 30, this.placed / this.L.target, '#facc15', `${this.placed} / ${this.L.target} blocks`);
+    if (this.streak >= 2) Fx.infoPill(ctx, 'COMBO x' + this.streak, W / 2, 156, 20, { tint: 'rgba(255,210,63,0.85)', bottom: 'rgba(240,140,20,0.9)', color: '#3b2a00' });
+    Fx.drawBanner(ctx, this.banner);
+    if (this.levelNo <= 2 && this.placed < 2 && !this.result) {
+      Fx.infoPill(ctx, 'Tap to drop. Line it up!', W / 2, 200, 22, { minW: 320 });
+      Fx.finger(ctx, W / 2 + 90, 780);
+    }
   },
 
   drawBlock(ctx, cx, y, w, hue, base) {
     const BH = StackGen.BH;
     const x = cx - w / 2;
-    D.rr(ctx, x + 3, y + 5, w, BH, 8);
+    D.rr(ctx, x + 3, y + 6, w, BH, 9);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fill();
-    D.rr(ctx, x, y, w, BH, 8);
+    D.rr(ctx, x, y, w, BH, 9);
     const g = ctx.createLinearGradient(0, y, 0, y + BH);
-    g.addColorStop(0, `hsl(${hue},80%,62%)`);
-    g.addColorStop(1, `hsl(${hue},75%,42%)`);
-    ctx.fillStyle = base ? '#475569' : g;
+    if (base) { g.addColorStop(0, '#64748b'); g.addColorStop(1, '#334155'); }
+    else { g.addColorStop(0, `hsl(${hue},85%,68%)`); g.addColorStop(0.5, `hsl(${hue},80%,55%)`); g.addColorStop(1, `hsl(${hue},75%,38%)`); }
+    ctx.fillStyle = g;
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = base ? 'rgba(15,23,42,0.6)' : `hsl(${hue},70%,26%)`;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
-    D.rr(ctx, x + 6, y + 4, w - 12, 7, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    D.rr(ctx, x + 7, y + 4, w - 14, 7, 4);
     ctx.fill();
+    // brick seams for a bit of texture
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    for (let bx = x + 34; bx < x + w - 10; bx += 34) ctx.fillRect(bx, y + 14, 2, BH - 20);
   },
 
   down(x, y) {

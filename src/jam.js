@@ -5,7 +5,7 @@ const JamScene = (() => {
   const COLORS = ['#ef4444', '#3b82f6', '#facc15', '#22c55e', '#a855f7', '#f97316', '#ec4899', '#14b8a6'];
 
   return {
-    bars: ['#64748b', '#334155'],
+    bars: ['#7c8cc8', '#2c3566'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = JamGen.generate(this.levelNo);
@@ -18,6 +18,9 @@ const JamScene = (() => {
       this.endT = 0;
       this.shown = false;
       this.moves = 0;
+      this.banner = null;
+      this.heartPop = 0;
+      this.flash = 0;
       const cw = Math.floor(Math.min(62, (W - 60) / this.L.w, (H - 330) / this.L.h));
       this.cell = cw;
       this.bx = (W - cw * this.L.w) / 2;
@@ -36,6 +39,9 @@ const JamScene = (() => {
       this.t += dt;
       D.updFx(this.fx, dt);
       D.updFloat(this.floats, dt);
+      this.banner = Fx.updBanner(this.banner, dt);
+      if (this.heartPop > 0) this.heartPop -= dt * 2;
+      if (this.flash > 0) this.flash -= dt * 2.5;
       if (paused) return;
       for (const c of this.cars) {
         const a = c.anim;
@@ -44,6 +50,7 @@ const JamScene = (() => {
         if (a.type === 'leave') {
           a.v += 2600 * dt;
           a.off += a.v * dt;
+          if (Math.random() < dt * 40) D.burst(this.fx, a.px - JamGen.DIRS[c.dir][0] * 20, a.py - JamGen.DIRS[c.dir][1] * 20, 'rgba(226,232,240,0.7)', 1, 40, 5);
           if (a.off > 1100) { c.anim = null; c.leaving = false; }
         } else if (a.type === 'bump') {
           const k = a.t / 0.36;
@@ -51,9 +58,12 @@ const JamScene = (() => {
           if (k >= 0.5 && !a.hit) {
             a.hit = true;
             Sfx.thud();
-            Game.shake(5, 0.15);
+            Game.shake(6, 0.2);
             const b = this.cars[a.blocker];
             b.wobble = 0.35;
+            const br = this.carRect(b);
+            D.burst(this.fx, br.x + br.w / 2, br.y + br.h / 2, '#fde047', 10, 220, 4);
+            Fx.ring(this.fx, br.x + br.w / 2, br.y + br.h / 2, '#fff', 40);
           }
           if (k >= 1) c.anim = null;
         }
@@ -62,7 +72,9 @@ const JamScene = (() => {
       if (!this.result && this.cars.every(c => c.gone) && this.cars.every(c => !c.anim)) {
         this.result = 'win';
         Sfx.win();
-        D.floater(this.floats, W / 2, 400, 'ALL CLEAR!', '#ffd23f', 52);
+        this.banner = Fx.banner('ALL CLEAR!', '#ffd23f', 330, 1.3);
+        Fx.confetti(this.fx, W / 2, 500, 50, 560);
+        Game.shake(6, 0.3);
       }
       if (this.result) {
         this.endT += dt;
@@ -93,17 +105,20 @@ const JamScene = (() => {
     },
 
     draw(ctx) {
-      D.bg(ctx, '#64748b', '#334155');
-      // parking lot
+      D.bg(ctx, '#7c8cc8', '#2c3566');
+      // parking lot: kerb, asphalt, painted bays, exit arrows on the edge
       const bw = this.cell * this.L.w, bh = this.cell * this.L.h;
-      D.rr(ctx, this.bx - 16, this.by - 16, bw + 32, bh + 32, 20);
-      ctx.fillStyle = '#1e293b';
-      ctx.fill();
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(this.bx, this.by, bw, bh);
-      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      D.rr(ctx, this.bx - 18, this.by - 14, bw + 36, bh + 36, 22);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
+      D.rr(ctx, this.bx - 18, this.by - 18, bw + 36, bh + 36, 22);
+      ctx.fillStyle = '#cbd5e1'; ctx.fill();
+      D.rr(ctx, this.bx - 12, this.by - 12, bw + 24, bh + 24, 17);
+      const ag = ctx.createLinearGradient(0, this.by, 0, this.by + bh);
+      ag.addColorStop(0, '#5b6478'); ag.addColorStop(1, '#3b4254');
+      ctx.fillStyle = ag; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.lineWidth = 2;
-      ctx.setLineDash([8, 8]);
+      ctx.setLineDash([10, 10]);
       for (let i = 1; i < this.L.w; i++) {
         ctx.beginPath(); ctx.moveTo(this.bx + i * this.cell, this.by); ctx.lineTo(this.bx + i * this.cell, this.by + bh); ctx.stroke();
       }
@@ -124,13 +139,28 @@ const JamScene = (() => {
       D.drawFx(ctx, this.fx);
       D.drawFloat(ctx, this.floats);
       Hud.bar(ctx, this, 'Level ' + this.levelNo);
-      // hearts + count
+      // hearts + count on glass pills
+      Fx.pill(ctx, 20, 94, 150, 40);
       for (let i = 0; i < 3; i++) {
-        D.text(ctx, i < this.hearts ? '❤' : '♡', 40 + i * 36, 115, 30, i < this.hearts ? '#ef4444' : '#94a3b8', 'center', null);
+        const alive = i < this.hearts;
+        const pop = !alive && i === this.hearts ? this.heartPop : 0;
+        ctx.save();
+        ctx.translate(55 + i * 42, 114);
+        ctx.scale(1 + pop * 0.5, 1 + pop * 0.5);
+        D.text(ctx, alive ? '❤' : '♡', 0, 0, 30, alive ? '#ff4d6d' : '#94a3b8', 'center', null);
+        ctx.restore();
       }
       const left = this.cars.filter(c => !c.gone).length;
-      D.text(ctx, `${left} cars left`, W - 30, 115, 22, '#fff', 'right');
-      if (this.levelNo === 1 && this.moves === 0) D.text(ctx, 'Tap a car. It drives where it faces!', W / 2, 160, 21, '#fff');
+      Fx.infoPill(ctx, `${left} cars left`, W - 110, 114, 20, { minW: 170 });
+      if (this.flash > 0) { ctx.fillStyle = `rgba(255,50,80,${this.flash * 0.2})`; ctx.fillRect(0, 0, W, H); }
+      Fx.drawBanner(ctx, this.banner);
+      if (this.levelNo === 1 && this.moves === 0) {
+        Fx.infoPill(ctx, 'Tap a car. It drives where it faces!', W / 2, 160, 20, { minW: 400 });
+        const i = this.cars.findIndex((c, k) => !c.gone && JamGen.blocker(this.L, this.cars, k) < 0);
+        if (i >= 0) { const r = this.carRect(this.cars[i]); Fx.finger(ctx, r.x + r.w / 2, r.y + r.h / 2); }
+      } else if (this.levelNo <= 3 && this.hearts === 3) {
+        Fx.infoPill(ctx, 'Blocked cars cost a heart', W / 2, 160, 18, { minW: 300 });
+      }
     },
 
     drawCar(ctx, c) {
@@ -144,33 +174,32 @@ const JamScene = (() => {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(Math.atan2(dy, dx)); // car drawn facing +x
-      // shadow
-      D.rr(ctx, -along / 2 + 3, -across / 2 + 4, along, across, 10);
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fill();
-      D.rr(ctx, -along / 2, -across / 2, along, across, 10);
-      ctx.fillStyle = COLORS[c.color % COLORS.length];
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-      ctx.stroke();
+      const body = COLORS[c.color % COLORS.length];
+      // wheels
+      ctx.fillStyle = '#111827';
+      for (const wx2 of [-along * 0.3, along * 0.3]) { D.rr(ctx, wx2 - 7, -across / 2 - 2, 14, 6, 3); ctx.fill(); D.rr(ctx, wx2 - 7, across / 2 - 4, 14, 6, 3); ctx.fill(); }
+      Fx.gloss(ctx, -along / 2, -across / 2, along, across, body, { r: 11 });
       // windshield + rear window
       ctx.fillStyle = '#bfdbfe';
       D.rr(ctx, along / 2 - 22, -across / 2 + 6, 10, across - 12, 3); ctx.fill();
       D.rr(ctx, -along / 2 + 8, -across / 2 + 7, 7, across - 14, 3); ctx.fill();
       // roof
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      D.rr(ctx, -along / 2 + 18, -across / 2 + 7, along - 44, across - 14, 6); ctx.fill();
-      // headlights
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      D.rr(ctx, -along / 2 + 18, -across / 2 + 8, along - 44, across - 16, 6); ctx.fill();
+      // lights
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(along / 2 - 4, -across / 2 + 4, 4, 6);
       ctx.fillRect(along / 2 - 4, across / 2 - 10, 4, 6);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(-along / 2, -across / 2 + 4, 3, 6);
+      ctx.fillRect(-along / 2, across / 2 - 10, 3, 6);
       // arrow
       ctx.fillStyle = '#fff';
       ctx.beginPath();
       ctx.moveTo(4, -8); ctx.lineTo(14, 0); ctx.lineTo(4, 8); ctx.closePath();
       ctx.fill();
       ctx.fillRect(-10, -3, 14, 6);
+      ctx.globalAlpha = 1;
       ctx.restore();
     },
 
@@ -197,9 +226,12 @@ const JamScene = (() => {
       if (b < 0) {
         c.gone = true;
         c.anim = { type: 'leave', t: 0, off: 0, v: 300 };
+        Fx.whoosh();
         Sfx.tone(220, 0.25, 'sawtooth', 0.06, 260);
         const r = this.carRect(c);
+        c.anim.px = r.x + r.w / 2; c.anim.py = r.y + r.h / 2;
         D.floater(this.floats, r.x + r.w / 2, r.y, '+1', '#7cf0a0', 26);
+        Fx.sparkles(this.fx, r.x + r.w / 2, r.y + r.h / 2, 5, '#bbf7d0', r.w);
       } else {
         // drive up to the blocker and bounce back
         const bc = JamGen.cells(this.cars[b]);
@@ -214,11 +246,14 @@ const JamScene = (() => {
         c.anim = { type: 'bump', t: 0, off: 0, dist, blocker: b, hit: false };
         Sfx.tone(330, 0.12, 'square', 0.08); Sfx.tone(392, 0.12, 'square', 0.08, 0, 0.13);
         this.hearts--;
+        this.heartPop = 1;
+        this.flash = 1;
+        D.floater(this.floats, this.carRect(c).x + this.carRect(c).w / 2, this.carRect(c).y, '-1 ❤', '#ff4d6d', 26);
         buzz(60);
         if (this.hearts <= 0) {
           this.result = 'lose';
           Sfx.hurt();
-          D.floater(this.floats, W / 2, 400, 'CRASH!', '#ff2d55', 52);
+          this.banner = Fx.banner('CRASH!', '#ff4d6d', 330, 1.3);
         }
       }
     },

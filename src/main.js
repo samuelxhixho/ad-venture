@@ -97,11 +97,14 @@ const Game = {
   },
 
   go(scene, arg) {
+    const tt = this.tourney;
+    if (tt && tt.active && !(tt.cur && MODE_SCENES()[tt.cur.mode] === scene && tt.cur.level === arg)) this.tourney = null;
     if (this.activePointer !== null && this.activePointer !== undefined) this.swallowUp = true;
     if (this.daily && !(MODE_SCENES()[this.daily.mode] === scene && this.daily.level === arg)) this.daily = null;
     this.overlay = null;
-    if (scene === Home || scene === ModeHub || scene === Shop) this.daily = null;
+    if (scene === Home || scene === SideGames || scene === ModeHub || scene === Shop) this.daily = null;
     this.scene = scene;
+    if (typeof Timber3D !== 'undefined') Timber3D.show(scene === TimberScene);
     this.fade = 1;
     Music.play(scene.music || 'play');
     if (scene.enter) scene.enter(arg);
@@ -110,6 +113,7 @@ const Game = {
   },
 
   show(overlay, arg) {
+    if (overlay === Result && this.tourney && this.tourney.active) overlay = TourneyStep;
     if (this.activePointer !== null && this.activePointer !== undefined) this.swallowUp = true;
     this.overlay = overlay;
     if (overlay.enter) overlay.enter(arg);
@@ -133,7 +137,9 @@ const Game = {
     const gx = this.offX * this.dpr, gy = this.offY * this.dpr, gw = W * this.scale * this.dpr, gh = H * this.scale * this.dpr;
     const sc = this.scene;
     const bars = this.overlay ? ['#0b0820', '#0b0820'] : (sc && sc.bars) || ['#120d26', '#120d26'];
-    if (gy > 1) {
+    const bleed = typeof Timber3D !== 'undefined' && Timber3D.active && !this.overlay; // 3D world fills the whole window
+    if (bleed) ctx.clearRect(0, 0, cw, chh);
+    else if (gy > 1) {
       ctx.fillStyle = bars[0]; ctx.fillRect(0, 0, cw, gy + 1);
       ctx.fillStyle = bars[1]; ctx.fillRect(0, gy + gh - 1, cw, chh - gy - gh + 1);
     } else if (gx > 1) {
@@ -153,6 +159,7 @@ const Game = {
     ctx.rect(0, 0, W, H);
     ctx.clip();
     if (this.scene && this.scene.draw) this.scene.draw(ctx);
+    if (this.tourney && this.tourney.active && !this.overlay) Tourney.badge(ctx);
     if (this.overlay && this.overlay.draw) this.overlay.draw(ctx);
     Meta.draw(ctx);
     if (this.fade > 0) {
@@ -170,9 +177,7 @@ const Hud = {
     const str = U.fmt(Save.data.coins);
     ctx.font = '900 26px "Trebuchet MS", Arial, sans-serif';
     const w = ctx.measureText(str).width + 58;
-    D.rr(ctx, x - w, y - 20, w, 40, 20);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fill();
+    Fx.pill(ctx, x - w, y - 20, w, 40, { tint: 'rgba(40,28,110,0.6)', bottom: 'rgba(14,8,50,0.7)' });
     D.coin(ctx, x - w + 20, y, 15);
     D.text(ctx, str, x - 14, y + 1, 26, '#ffd23f', 'right');
   },
@@ -185,8 +190,11 @@ const Hud = {
     ctx.fill();
     ctx.beginPath();
     ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, 7);
-    ctx.fillStyle = '#5b4bb7';
+    const ig = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    ig.addColorStop(0, '#8a7bec'); ig.addColorStop(1, '#4a3aa8');
+    ctx.fillStyle = ig;
     ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.stroke();
     ctx.strokeStyle = '#fff';
     ctx.fillStyle = '#fff';
     ctx.lineWidth = 4;
@@ -239,8 +247,10 @@ const Hud = {
   },
   // Top bar used by all three modes. Returns nothing; buttons stored on scene.
   bar(ctx, scene, title) {
-    ctx.fillStyle = 'rgba(10,6,30,0.55)';
-    ctx.fillRect(0, 0, W, 80);
+    const bg = ctx.createLinearGradient(0, 0, 0, 84);
+    bg.addColorStop(0, 'rgba(10,6,30,0.7)'); bg.addColorStop(1, 'rgba(10,6,30,0.25)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, 84);
     Hud.iconBtn(ctx, scene.homeBtn, 'home');
     Hud.iconBtn(ctx, scene.retryBtn, 'retry');
     let tx = 142;
@@ -314,42 +324,63 @@ const AD_TAGLINES = [
 
 // ---------- home ----------
 const MODES = [
-  { id: 'pin', name: 'PIN RESCUE', desc: 'Pull pins. Grab the gold.', color: '#f59e0b', dark: '#b45309' },
-  { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow an army.', color: '#3b82f6', dark: '#1d4ed8' },
-  { id: 'tower', name: 'POWER TOWER', desc: 'Beat smaller. Get bigger.', color: '#ef4444', dark: '#b91c1c' },
-  { id: 'doodle', name: 'DOODLE SHIELD', desc: 'Draw a wall. Stop the bees.', color: '#10b981', dark: '#047857' },
-  { id: 'sort', name: 'COLOR SORT', desc: 'Pour until every tube matches.', color: '#06b6d4', dark: '#0e7490' },
-  { id: 'jam', name: 'JAM BUSTER', desc: 'Tap cars out of the jam.', color: '#f43f5e', dark: '#be123c' },
-  { id: 'merge', name: 'MERGE ARMY', desc: 'Merge soldiers. Crush the horde.', color: '#84cc16', dark: '#4d7c0f' },
-  { id: 'hole', name: 'HUNGRY HOLE', desc: 'Swallow it all. Grow bigger.', color: '#64748b', dark: '#334155' },
-  { id: 'rope', name: 'SNIP & SNACK', desc: 'Cut the ropes. Feed the hero.', color: '#14b8a6', dark: '#0f766e' },
-  { id: 'bolt', name: 'BOLT BOARD', desc: 'Unscrew bolts. Match 3 colors.', color: '#6366f1', dark: '#4338ca' },
-  { id: 'stack', name: 'PERFECT STACK', desc: 'Tap to drop. Stack it high.', color: '#0ea5e9', dark: '#0369a1' },
+  { id: 'pin', name: 'PIN RESCUE', desc: 'Pull pins. Grab the gold.', color: '#f59e0b', dark: '#b45309', cat: 'Physics' },
+  { id: 'runner', name: 'GATE RUSH', desc: 'Pick gates. Grow an army.', color: '#3b82f6', dark: '#1d4ed8', cat: 'Action' },
+  { id: 'tower', name: 'POWER TOWER', desc: 'Beat smaller. Get bigger.', color: '#ef4444', dark: '#b91c1c', cat: 'Puzzle' },
+  { id: 'doodle', name: 'DOODLE SHIELD', desc: 'Draw a wall. Stop the bees.', color: '#10b981', dark: '#047857', cat: 'Physics' },
+  { id: 'sort', name: 'COLOR SORT', desc: 'Pour until every tube matches.', color: '#06b6d4', dark: '#0e7490', cat: 'Puzzle' },
+  { id: 'jam', name: 'JAM BUSTER', desc: 'Tap cars out of the jam.', color: '#f43f5e', dark: '#be123c', cat: 'Puzzle' },
+  { id: 'merge', name: 'MERGE ARMY', desc: 'Merge soldiers. Crush the horde.', color: '#84cc16', dark: '#4d7c0f', cat: 'Action' },
+  { id: 'hole', name: 'HUNGRY HOLE', desc: 'Swallow it all. Grow bigger.', color: '#64748b', dark: '#334155', cat: 'Action' },
+  { id: 'rope', name: 'SNIP & SNACK', desc: 'Cut the ropes. Feed the hero.', color: '#14b8a6', dark: '#0f766e', cat: 'Physics' },
+  { id: 'bolt', name: 'BOLT BOARD', desc: 'Unscrew bolts. Match 3 colors.', color: '#6366f1', dark: '#4338ca', cat: 'Puzzle' },
+  { id: 'stack', name: 'PERFECT STACK', desc: 'Tap to drop. Stack it high.', color: '#0ea5e9', dark: '#0369a1', cat: 'Action' },
+  { id: 'pin2', name: 'WATER PINS', desc: 'Pull pins. Water, lava, stone.', color: '#38bdf8', dark: '#0369a1', cat: 'Physics', isNew: true },
+  { id: 'bridge', name: 'BRIDGE DRAW', desc: 'Draw a bridge. Drive across.', color: '#fb923c', dark: '#c2410c', cat: 'Physics', isNew: true },
+  { id: 'ball', name: 'BALL SORT', desc: 'Sort the shiny balls.', color: '#a78bfa', dark: '#6d28d9', cat: 'Puzzle', isNew: true },
+  { id: 'park', name: 'PARKING ESCAPE', desc: 'Slide cars. Free yours.', color: '#94a3b8', dark: '#475569', cat: 'Puzzle', isNew: true },
+  { id: 'crowd', name: 'CROWD CLASH', desc: 'Grow the crowd. Win the brawl.', color: '#22d3ee', dark: '#0e7490', cat: 'Action', isNew: true },
+  { id: 'knife', name: 'KNIFE HIT', desc: 'Stick knives in the log.', color: '#fbbf24', dark: '#b45309', cat: 'Action', isNew: true },
+  { id: 'screw', name: 'SCREW PUZZLE', desc: 'Unscrew plates in order.', color: '#34d399', dark: '#047857', cat: 'Puzzle', isNew: true },
 ];
-const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene, rope: RopeScene, bolt: BoltScene, stack: StackScene });
+const MODE_SCENES = () => ({ pin: PinScene, runner: RunnerScene, tower: TowerScene, doodle: DoodleScene, sort: SortScene, jam: JamScene, merge: MergeScene, hole: HoleScene, rope: RopeScene, bolt: BoltScene, stack: StackScene, pin2: Pin2Scene, bridge: BridgeScene, ball: BallScene, park: ParkScene, crowd: CrowdScene, knife: KnifeScene, screw: ScrewScene });
 
-const Home = {
+// ---------- side games: the 11 mini games, one tap from home ----------
+const SideGames = {
   music: 'menu',
   bars: ['#2d1b69', '#120d26'],
+  GY0: 300, GY1: 792,
+  tabs: ['ALL', 'PUZZLE', 'ACTION', 'PHYSICS'],
   enter() {
-    // 3 columns; a short last row is centred
-    const n = MODES.length, cw = 164, gap = 12, ch = 132, pitch = 142;
-    this.cards = MODES.map((m, i) => {
-      const row = Math.floor(i / 3), inRow = Math.min(3, n - row * 3);
-      const x0 = (W - (inRow * cw + (inRow - 1) * gap)) / 2;
-      return { ...m, x: x0 + (i % 3) * (cw + gap), y: 248 + row * pitch, w: cw, h: ch };
-    });
-    this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
-    this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
-    this.wheelBtn = { x: 14, y: 16, w: 56, h: 56 };
-    this.dailyBtn = { x: 150, y: 20, w: 150, h: 48 };
-    this.trophyBtn = { x: 80, y: 16, w: 56, h: 56 };
-    this.helpBtn = { x: 285, y: 852, w: 140, h: 70, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
+    this.back = { x: 14, y: 16, w: 50, h: 50 };
     this.pressed = null;
     this.t = 0;
+    this.tab = this.tab || 0;
+    this.scroll = 0;
+    this.vel = 0;
+    this.dragging = false;
+    this.layoutGrid();
+    this.dailyCard = { x: 20, y: 140, w: 244, h: 88 };
+    this.tourCard = { x: 276, y: 140, w: 244, h: 88 };
+    this.tabBtns = this.tabs.map((n, i) => ({ x: 18 + i * 128, y: 244, w: 120, h: 42, label: n }));
     this.stars = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * 280, s: Math.random() * 2 + 1 }));
   },
-  update(dt) { this.t += dt; },
+  list() { return MODES.filter(m => this.tab === 0 || m.cat.toUpperCase() === this.tabs[this.tab]); },
+  layoutGrid() {
+    const cw = 164, gap = 12, ch = 132, pitch = 142, list = this.list();
+    this.cards = list.map((m, i) => {
+      const row = Math.floor(i / 3), inRow = Math.min(3, list.length - row * 3);
+      const x0 = (W - (inRow * cw + (inRow - 1) * gap)) / 2;
+      return { ...m, x: x0 + (i % 3) * (cw + gap), y: this.GY0 + 6 + row * pitch, w: cw, h: ch };
+    });
+    const rows = Math.ceil(list.length / 3);
+    this.maxScroll = Math.max(0, rows * pitch + 12 - (this.GY1 - this.GY0));
+    this.scroll = U.clamp(this.scroll || 0, 0, this.maxScroll);
+  },
+  update(dt) {
+    this.t += dt;
+    if (!this.dragging && Math.abs(this.vel) > 1) { this.scroll = U.clamp(this.scroll + this.vel * dt, 0, this.maxScroll); this.vel *= Math.pow(0.02, dt); }
+  },
   draw(ctx) {
     D.bg(ctx, '#2d1b69', '#120d26');
     for (const s of this.stars) {
@@ -358,41 +389,56 @@ const Home = {
       ctx.fillRect(s.x, s.y, s.s, s.s);
     }
     ctx.globalAlpha = 1;
+    Hud.iconBtn(ctx, this.back, 'home');
     Hud.coins(ctx, W - 16, 40);
-    this.drawTopButtons(ctx);
-    // title
+    D.text(ctx, 'SIDE GAMES', W / 2, 92, 42, '#ffd23f', 'center', '#3b0764');
+    D.text(ctx, MODES.length + ' games. Win a level: bonus cash for Timber Tycoon', W / 2, 124, 16, '#fff', 'center', null, 800);
+    this.drawChallenge(ctx);
+    for (let i = 0; i < this.tabBtns.length; i++) {
+      const b = this.tabBtns[i], on = i === this.tab;
+      Fx.pill(ctx, b.x, b.y, b.w, b.h, on ? { tint: 'rgba(255,210,63,0.95)', bottom: 'rgba(240,140,20,0.95)' } : {});
+      D.text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, 17, on ? '#3b2a00' : '#fff', 'center', null, 900);
+    }
+    // scrolling grid
     ctx.save();
-    ctx.translate(W / 2, 140);
-    ctx.rotate(-0.04);
-    const s = 1 + Math.sin(this.t * 3) * 0.02;
-    ctx.scale(s, s);
-    D.text(ctx, 'AD-VENTURE', 0, 0, 72, '#ffd23f', 'center', '#3b0764');
+    ctx.beginPath(); ctx.rect(0, this.GY0 - 2, W, this.GY1 - this.GY0 + 4); ctx.clip();
+    ctx.translate(0, -this.scroll);
+    for (const c of this.cards) {
+      if (c.y - this.scroll > this.GY1 || c.y + c.h - this.scroll < this.GY0) continue;
+      this.drawCard(ctx, c);
+    }
     ctx.restore();
-    D.text(ctx, 'The games from the ads. Actually playable.', W / 2, 196, 19, '#fff', 'center', null, 800);
-    // player level bar
-    const pl = Save.data.plevel || 1, need = Meta.xpNeed(pl), xp = Save.data.xp || 0;
-    D.rr(ctx, 90, 214, W - 180, 22, 11);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fill();
-    D.rr(ctx, 90, 214, Math.max(22, (W - 180) * Math.min(1, xp / need)), 22, 11);
-    ctx.fillStyle = '#a855f7';
-    ctx.fill();
-    D.text(ctx, `LV ${pl}   ${xp}/${need} XP`, W / 2, 226, 14, '#fff', 'center', '#1b1440');
-    // stamp
-    ctx.save();
-    ctx.translate(W - 82, 92);
-    ctx.rotate(0.25);
-    D.rr(ctx, -58, -18, 116, 36, 6);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#ff2d55';
-    ctx.stroke();
-    D.text(ctx, 'NO FAKE!', 0, 1, 20, '#ff2d55', 'center', null);
-    ctx.restore();
-
-    for (const c of this.cards) this.drawCard(ctx, c);
-    D.button(ctx, this.shopBtn, this.t);
-    D.button(ctx, this.helpBtn, this.t);
-    Hud.iconBtn(ctx, this.soundBtn, 'gear');
+    // fade hints + scroll bar
+    if (this.maxScroll > 0) {
+      const g1 = ctx.createLinearGradient(0, this.GY1 - 40, 0, this.GY1);
+      g1.addColorStop(0, 'rgba(18,13,38,0)'); g1.addColorStop(1, 'rgba(18,13,38,0.85)');
+      if (this.scroll < this.maxScroll - 4) { ctx.fillStyle = g1; ctx.fillRect(0, this.GY1 - 40, W, 40); }
+      const th = Math.max(40, (this.GY1 - this.GY0) * (this.GY1 - this.GY0) / (this.GY1 - this.GY0 + this.maxScroll));
+      const ty = this.GY0 + (this.GY1 - this.GY0 - th) * (this.scroll / this.maxScroll);
+      D.rr(ctx, W - 8, ty, 4, th, 2); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+    }
+    const bonus = TimberEcon.sideBonus(TimberScene.data().s);
+    Fx.infoPill(ctx, 'Next win pays +$' + TimberEcon.fmt(bonus) + ' Timber cash', W / 2, 840, 20, { minW: 420, tint: 'rgba(34,197,94,0.7)', bottom: 'rgba(15,90,50,0.85)' });
+  },
+  drawChallenge(ctx) {
+    const d = this.dailyCard, tr = this.tourCard;
+    const done = Save.data.dailyDone === Meta.today();
+    const c = Daily.pick(), m = MODES.find(x => x.id === c.mode);
+    for (const [b, col, dark, pr] of [[d, done ? '#475569' : '#e11d48', done ? '#334155' : '#9f1239', this.pressed === 'daily'], [tr, '#f59e0b', '#b45309', this.pressed === 'tour']]) {
+      D.rr(ctx, b.x, b.y + 6, b.w, b.h, 22); ctx.fillStyle = dark; ctx.fill();
+      D.rr(ctx, b.x, b.y + (pr ? 3 : 0), b.w, b.h, 22);
+      const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); g.addColorStop(0, col); g.addColorStop(1, dark);
+      ctx.fillStyle = g; ctx.fill();
+      D.rr(ctx, b.x + 8, b.y + 6 + (pr ? 3 : 0), b.w - 16, 22, 11); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+    }
+    D.text(ctx, done ? 'DAILY DONE' : 'DAILY x3', d.x + d.w / 2, d.y + 26, 22, '#fff');
+    D.text(ctx, m.name, d.x + d.w / 2, d.y + 52, 15, '#ffe4e6', 'center', null, 800);
+    const st = Challenge.streak();
+    D.text(ctx, (st > 0 ? '🔥 ' + st + '-day streak' : 'Start a streak!'), d.x + d.w / 2, d.y + 74, 14, '#fde68a', 'center', null, 800);
+    D.text(ctx, 'TOURNAMENT', tr.x + tr.w / 2, tr.y + 26, 21, '#fff');
+    D.text(ctx, '3 random games in a row', tr.x + tr.w / 2, tr.y + 52, 14, '#fef3c7', 'center', null, 800);
+    const tb = (Save.data.tourney && Save.data.tourney.best) || 0, tier = Challenge.tier(tb);
+    D.text(ctx, tb ? 'Best ' + tb + '  ' + (tier ? ['', '🥉', '🥈', '🥇'][tier] : '') : 'Win a trophy!', tr.x + tr.w / 2, tr.y + 74, 14, '#fff', 'center', null, 800);
   },
   drawTopButtons(ctx) {
     const w = this.wheelBtn, tr = this.trophyBtn;
@@ -470,9 +516,18 @@ const Home = {
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fill();
     D.text(ctx, 'LEVEL ' + lv, c.x + c.w / 2, y + c.h - 14, 13, '#ffd23f');
+    if (c.isNew && !(Save.data.seenMode && Save.data.seenMode[c.id])) {
+      const k = 1 + Math.sin(this.t * 5) * 0.05;
+      ctx.save(); ctx.translate(c.x + c.w - 30, y + 18); ctx.rotate(0.35); ctx.scale(k, k);
+      D.rr(ctx, -28, -12, 56, 24, 8); ctx.fillStyle = '#ef4444'; ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+      D.text(ctx, 'NEW', 0, 1, 16, '#fff', 'center', null);
+      ctx.restore();
+    }
   },
   drawIcon(ctx, id, x, y) {
     const t = this.t;
+    { const sc = MODE_SCENES()[id]; if (sc && sc.icon) { ctx.save(); ctx.translate(x, y); sc.icon(ctx, t); ctx.restore(); return; } }
     if (id === 'pin') {
       ctx.fillStyle = '#ffd23f';
       for (let i = 0; i < 14; i++) {
@@ -596,28 +651,162 @@ const Home = {
     }
   },
   down(x, y) {
-    for (const c of this.cards) if (D.hit(c, x, y)) this.pressed = c;
-    if (D.hit(this.shopBtn, x, y)) this.shopBtn.pressed = true;
-    if (D.hit(this.helpBtn, x, y)) this.helpBtn.pressed = true;
+    this.dragging = false; this.vel = 0;
+    this.ds = { x, y, scroll: this.scroll, t: performance.now(), moved: false };
+    this.pressed = null;
+    if (D.hit(this.back, x, y)) this.back.pressed = true;
+    else if (D.hit(this.dailyCard, x, y)) this.pressed = 'daily';
+    else if (D.hit(this.tourCard, x, y)) this.pressed = 'tour';
+    else if (y >= this.GY0 && y <= this.GY1) { for (const c of this.cards) if (D.hit(c, x, y + this.scroll)) this.pressed = c; }
+    else this.tabBtns.forEach((b, i) => { if (D.hit(b, x, y)) this.pressed = 'tab' + i; });
+  },
+  move(x, y) {
+    const d = this.ds;
+    if (!d) return;
+    if (!d.moved && Math.abs(y - d.y) > 10 && d.y >= this.GY0 && d.y <= this.GY1) { d.moved = true; this.dragging = true; this.pressed = null; }
+    if (d.moved) {
+      const ns = U.clamp(d.scroll + (d.y - y), 0, this.maxScroll);
+      this.vel = (ns - this.scroll) * 30; this.scroll = ns;
+    }
   },
   up(x, y) {
     const p = this.pressed;
     this.pressed = null;
-    const shop = this.shopBtn.pressed, help = this.helpBtn.pressed;
-    this.shopBtn.pressed = this.helpBtn.pressed = false;
-    if (p && D.hit(p, x, y)) {
-      Sfx.click();
-      Game.go(ModeHub, p.id);
+    this.dragging = false;
+    this.ds = null;
+    const back = this.back.pressed;
+    this.back.pressed = false;
+    if (back && D.hit(this.back, x, y)) { Sfx.click(); Game.go(Home); return; }
+    if (!p) return;
+    if (p === 'daily' && D.hit(this.dailyCard, x, y)) { Sfx.click(); Game.show(Daily); return; }
+    if (p === 'tour' && D.hit(this.tourCard, x, y)) { Sfx.click(); Game.show(Tourney); return; }
+    if (typeof p === 'string' && p.startsWith('tab')) {
+      const i = +p.slice(3);
+      if (D.hit(this.tabBtns[i], x, y)) { Sfx.click(); this.tab = i; this.scroll = 0; this.layoutGrid(); }
       return;
     }
-    if (shop && D.hit(this.shopBtn, x, y)) { Sfx.click(); Game.go(Shop); return; }
-    if (help && D.hit(this.helpBtn, x, y)) { Sfx.click(); Game.show(Help); return; }
+    if (p.id && D.hit(p, x, y + this.scroll) && y >= this.GY0 && y <= this.GY1) { Sfx.click(); Game.go(ModeHub, p.id); }
+  },
+  key(k) { if (k === 'Escape') Game.go(Home); },
+};
+
+// ---------- home: Timber Tycoon is the main game, everything else is a side game ----------
+const Home = {
+  music: 'menu',
+  bars: ['#2d1b69', '#120d26'],
+  enter() {
+    this.shopBtn = { x: 30, y: 852, w: 230, h: 70, label: 'SHOP', color: '#a855f7', dark: '#7e22ce', size: 30 };
+    this.soundBtn = { x: W - 82, y: 858, w: 56, h: 56 };
+    this.wheelBtn = { x: 14, y: 16, w: 56, h: 56 };
+    this.dailyBtn = { x: 150, y: 20, w: 150, h: 48 };
+    this.trophyBtn = { x: 80, y: 16, w: 56, h: 56 };
+    this.helpBtn = { x: 285, y: 852, w: 140, h: 70, label: 'HOW?', color: '#14b8a6', dark: '#0f766e', size: 28 };
+    this.playBtn = { x: W / 2 - 160, y: 546, w: 320, h: 88, label: 'PLAY', size: 44, pulse: true, color: '#22c55e', dark: '#15803d' };
+    this.sideBtn = { x: 30, y: 684, w: W - 60, h: 84, label: '', color: '#6366f1', dark: '#4338ca' };
+    this.t = 0;
+    this.stars = Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * 280, s: Math.random() * 2 + 1 }));
+    this.view = Object.assign(Object.create(TimberScene), { d: { logs: 6 }, buildAnim: 0 });
+  },
+  update(dt) { this.t += dt; },
+  draw(ctx) {
+    const E = TimberEcon, d = TimberScene.data(), s = d.s, t = this.t;
+    D.bg(ctx, '#2d1b69', '#120d26');
+    for (const st of this.stars) {
+      ctx.globalAlpha = 0.4 + 0.4 * Math.sin(t * 2 + st.x);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(st.x, st.y, st.s, st.s);
+    }
+    ctx.globalAlpha = 1;
+    Hud.coins(ctx, W - 16, 40);
+    this.drawTopButtons(ctx);
+    ctx.save();
+    ctx.translate(W / 2, 118);
+    ctx.rotate(-0.04);
+    const k = 1 + Math.sin(t * 3) * 0.02;
+    ctx.scale(k, k);
+    D.text(ctx, 'AD-VENTURE', 0, 0, 62, '#ffd23f', 'center', '#3b0764');
+    ctx.restore();
+    // hero card: Timber Tycoon
+    const cx = 24, cy = 160, cw = W - 48, ch = 500;
+    D.rr(ctx, cx, cy + 8, cw, ch, 28); ctx.fillStyle = '#14532d'; ctx.fill();
+    D.rr(ctx, cx, cy, cw, ch, 28); ctx.fillStyle = '#16a34a'; ctx.fill();
+    D.text(ctx, 'TIMBER TYCOON', W / 2, cy + 30, 36, '#fff', 'center', '#14532d');
+    // mini scene
+    const sx = cx + 12, sy = cy + 52, sw = cw - 24, sh = 200;
+    ctx.save();
+    D.rr(ctx, sx, sy, sw, sh, 18); ctx.clip();
+    const g = ctx.createLinearGradient(0, sy, 0, sy + sh);
+    g.addColorStop(0, '#7ec8f0'); g.addColorStop(0.55, '#bfe9ff'); g.addColorStop(0.56, '#6bbf4a'); g.addColorStop(1, '#3f8f3a');
+    ctx.fillStyle = g; ctx.fillRect(sx, sy, sw, sh);
+    for (let i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.translate(sx + 50 + i * 66, sy + 150 + (i % 2) * 14);
+      ctx.rotate(Math.sin(t * 2 + i) * 0.03);
+      ctx.scale(0.8, 0.8);
+      TimberScene.drawTree(ctx, i * 6, 0);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(sx + sw - 96, sy + sh - 34);
+    ctx.scale(0.62, 0.62);
+    ctx.translate(-440, -372);
+    this.view.drawShop.call(this.view, ctx, t, s);
+    ctx.restore();
+    // a lumberjack chops, a customer waits
+    D.hero(ctx, sx + 22, sy + 176, 0.7, Save.skin(), { walk: 0 });
+    D.hero(ctx, sx + sw - 40, sy + 188, 0.55, { body: '#f472b6', hat: '#334155', hatType: 'cap' }, { flip: true, happy: true });
+    ctx.restore();
+    // progress
+    const gl = E.nextGoal(s, d.life, d.claimed);
+    const passive = E.income(s, false), act = E.income(s, true);
+    D.text(ctx, E.TIERS[s.tier].name.toUpperCase(), cx + 26, cy + 276, 26, '#fef9c3', 'left', '#14532d');
+    D.text(ctx, 'TIER ' + (s.tier + 1) + ' of ' + E.TIERS.length, cx + cw - 26, cy + 276, 18, '#bbf7d0', 'right', null);
+    // tier pips
+    for (let i = 0; i < E.TIERS.length; i++) {
+      D.rr(ctx, cx + 26 + i * ((cw - 52) / 4), cy + 294, (cw - 52) / 4 - 8, 12, 6);
+      ctx.fillStyle = i <= s.tier ? '#facc15' : 'rgba(0,0,0,0.3)'; ctx.fill();
+    }
+    D.rr(ctx, cx + 20, cy + 316, cw - 40, 40, 20); ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
+    D.text(ctx, '$', cx + 46, cy + 337, 26, '#4ade80', 'center', null);
+    D.text(ctx, E.fmt(d.cash), cx + 66, cy + 338, 26, '#fff', 'left', null);
+    D.text(ctx, '+$' + E.money(Math.max(passive, 0)) + '/s idle', cx + cw - 34, cy + 338, 18, '#bbf7d0', 'right', null, 800);
+    D.text(ctx, gl ? 'Goal: ' + gl.label : 'All goals done!', W / 2, cy + 376, 17, '#fff', 'center', null, 800);
+    this.playBtn.label = (d.life > 0 ? 'PLAY' : 'START');
+    D.button(ctx, this.playBtn, t);
+    // side games
+    const sb = this.sideBtn, press = sb.pressed ? 4 : 0;
+    D.rr(ctx, sb.x, sb.y + 7, sb.w, sb.h, 24); ctx.fillStyle = sb.dark; ctx.fill();
+    D.rr(ctx, sb.x, sb.y + press, sb.w, sb.h, 24); ctx.fillStyle = sb.color; ctx.fill();
+    D.rr(ctx, sb.x + 8, sb.y + press + 6, sb.w - 16, 30, 16); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+    D.text(ctx, 'SIDE GAMES', W / 2, sb.y + press + 27, 32, '#fff');
+    D.text(ctx, MODES.length + ' mini games. Win levels for Timber cash +$' + E.fmt(E.sideBonus(s)), W / 2, sb.y + press + 62, 16, '#e0e7ff', 'center', null, 800);
+    // player level bar
+    const pl = Save.data.plevel || 1, need = Meta.xpNeed(pl), xp = Save.data.xp || 0;
+    D.rr(ctx, 90, 796, W - 180, 22, 11); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
+    D.rr(ctx, 90, 796, Math.max(22, (W - 180) * Math.min(1, xp / need)), 22, 11); ctx.fillStyle = '#a855f7'; ctx.fill();
+    D.text(ctx, `LV ${pl}   ${xp}/${need} XP`, W / 2, 808, 14, '#fff', 'center', '#1b1440');
+    D.button(ctx, this.shopBtn, t);
+    D.button(ctx, this.helpBtn, t);
+    Hud.iconBtn(ctx, this.soundBtn, 'gear');
+  },
+  down(x, y) {
+    for (const b of [this.playBtn, this.sideBtn, this.shopBtn, this.helpBtn]) if (D.hit(b, x, y)) b.pressed = true;
+  },
+  up(x, y) {
+    const hot = [this.playBtn, this.sideBtn, this.shopBtn, this.helpBtn].filter(b => b.pressed && D.hit(b, x, y))[0];
+    for (const b of [this.playBtn, this.sideBtn, this.shopBtn, this.helpBtn]) b.pressed = false;
+    if (hot === this.playBtn) { Sfx.click(); Game.go(TimberScene); return; }
+    if (hot === this.sideBtn) { Sfx.click(); Game.go(SideGames); return; }
+    if (hot === this.shopBtn) { Sfx.click(); Game.go(Shop); return; }
+    if (hot === this.helpBtn) { Sfx.click(); Game.show(Help); return; }
     if (D.hit(this.soundBtn, x, y)) { Sfx.click(); Game.show(Settings); }
     if (D.hit(this.wheelBtn, x, y)) { Sfx.click(); Game.show(Wheel); }
     if (D.hit(this.dailyBtn, x, y)) { Sfx.click(); Game.show(Daily); }
     if (D.hit(this.trophyBtn, x, y)) { Sfx.click(); Game.show(Trophies); }
   },
 };
+Home.drawTopButtons = SideGames.drawTopButtons;
+Home.drawIcon = SideGames.drawIcon;
 
 // ---------- per-mode hub: play button + level grid ----------
 const MODE_TIPS = {
@@ -631,6 +820,13 @@ const MODE_TIPS = {
   jam: ['Cars at the edges usually go first.', 'Look where each arrow points.', 'Plan the order, then tap.'],
   rope: ['Swipe across a rope to cut it.', 'Cutting later makes the apple swing.', 'Fewer cuts = more stars.'],
   bolt: ['Bolts under a plate are locked.', 'Group colors before the tray fills.', 'Undo is free. Use it.'],
+  pin2: ['Water turns lava to stone.','Pull the pin that lets water out first.','Lava over the hero is game over.'],
+  bridge: ['Short bridges use less ink.','Draw under the car, not over it.','Slopes need support.'],
+  ball: ['Only same colors stack.','Use the extra tube wisely.','? balls reveal when they reach the top.'],
+  park: ['Move blockers out of the way.','Long cars need long gaps.','Plan before you slide.'],
+  crowd: ['x gates beat + gates when you are big.','Saws cost crowd. Steer around them.','Bigger crowd wins the brawl.'],
+  knife: ['Time your throw. Do not hit knives.','Apples give bonus coins.','Bosses spin in tricky patterns.'],
+  screw: ['Unscrew the top plates first.','A plate falls when all its screws are out.','Hold screws are hidden under plates.'],
   stack: ['Perfect drops snap and keep your width.', 'Three perfects in a row grow the block.', 'Tap when the block is centered.'],
 };
 
@@ -707,7 +903,7 @@ const ModeHub = {
   },
   up(x, y) {
     const scene = MODE_SCENES()[this.mode];
-    if (this.back.pressed && D.hit(this.back, x, y)) { this.back.pressed = false; Sfx.click(); Game.go(Home); return; }
+    if (this.back.pressed && D.hit(this.back, x, y)) { this.back.pressed = false; Sfx.click(); Game.go(SideGames); return; }
     this.back.pressed = false;
     if (this.play.pressed && D.hit(this.play, x, y)) { Sfx.click(); Game.go(scene, Save.data.level[this.mode] || 1); return; }
     this.play.pressed = false;
@@ -717,7 +913,7 @@ const ModeHub = {
     if (n && n === this.pressed) { Sfx.click(); Game.go(scene, n); }
     this.pressed = null;
   },
-  key(k) { if (k === 'Escape') Game.go(Home); },
+  key(k) { if (k === 'Escape') Game.go(SideGames); },
 };
 
 // ---------- first-time card for each mode ----------
@@ -732,6 +928,13 @@ const MODE_HOWTO = {
   hole: 'Drag the hole around. Swallow anything smaller. Eat everything in time.',
   rope: 'Swipe across a rope to cut it. Drop the apple into the basket. Spikes and the floor lose.',
   bolt: 'Tap a free bolt to unscrew it into the tray. Three of a color vanish. Do not overflow the tray.',
+  pin2: 'Pull pins to release water and lava. Water plus lava makes stone. Get the water or treasure to the goal.',
+  bridge: 'Draw a bridge with your finger. It becomes solid. Then the car drives across. Ink is limited.',
+  ball: 'Tap a tube, then another, to move the top ball. Only matching colors stack. Fill each tube with one color.',
+  park: 'Slide cars along their lane to clear a path. Get the red car to the exit.',
+  crowd: 'Drag to steer the crowd through x and + gates. Avoid saws. Then it fights the enemy crowd.',
+  knife: 'Tap to throw a knife into the spinning log. Do not hit another knife. Stick them all to win.',
+  screw: 'Tap a screw to take it out. A plate falls when all its screws are out. Clear the whole board.',
   stack: 'Tap to drop the sliding block. Only the overlap stays. Reach the target height.',
 };
 const FirstTime = {
@@ -789,6 +992,149 @@ const FirstTime = {
   },
 };
 
+// ---------- daily / tournament helpers ----------
+const Challenge = {
+  yesterday() { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+  streak() { const d = Save.data; return (d.dailyLast === Meta.today() || d.dailyLast === this.yesterday()) ? (d.dailyStreak || 0) : 0; },
+  // first daily win of the day: streak, coins, a boost token through the Meta win event the Timber hook reads
+  complete() {
+    const d = Save.data, prev = d.dailyLast === this.yesterday() ? (d.dailyStreak || 0) : 0;
+    d.dailyStreak = prev + 1; d.dailyLast = Meta.today();
+    const st = Meta.stats(); st.bestStreak = Math.max(st.bestStreak || 0, d.dailyStreak);
+    const bonus = 20 * Math.min(d.dailyStreak, 10);
+    Save.addCoins(bonus);
+    Meta.event('earn', { amount: bonus });
+    Meta.event('daily', { streak: d.dailyStreak });
+    Meta.event('win', { mode: 'daily', stars: 0 });
+    Meta.toast('Daily streak: ' + d.dailyStreak, '+' + bonus + ' coins and a boost token');
+  },
+  // a level number for a mode: finite-level modes stay inside their (remixed) list
+  levelFor(mode, r, easy) {
+    const caps = { pin: typeof PinLevels !== 'undefined' ? PinLevels.count * 2 : 20, doodle: typeof DoodleLevels !== 'undefined' ? DoodleLevels.count * 2 : 20, pin2: typeof Pin2Levels !== 'undefined' && Pin2Levels.count ? Pin2Levels.count * 2 : 20 };
+    if (caps[mode]) return 1 + Math.floor(r * (easy ? Math.min(12, caps[mode]) : caps[mode]));
+    return easy ? 3 + Math.floor(r * 8) : 6 + Math.floor(r * 20);
+  },
+  tier(score) { return score >= 1500 ? 3 : score >= 1000 ? 2 : score >= 500 ? 1 : 0; },
+  TIER_NAME: ['No trophy', 'BRONZE', 'SILVER', 'GOLD'],
+  TIER_COL: ['#94a3b8', '#d97706', '#cbd5e1', '#facc15'],
+};
+
+// ---------- side-game tournament: 3 random games in a row, combined score, trophy ----------
+const Tourney = {
+  enter() {
+    this.t = 0;
+    this.play = { x: W / 2 - 140, y: 700, w: 280, h: 84, label: 'PLAY', size: 36, pulse: true, color: '#f59e0b', dark: '#b45309' };
+    this.close = { x: W / 2 - 90, y: 800, w: 180, h: 56, label: 'CLOSE', size: 22, color: '#6366f1', dark: '#4338ca' };
+  },
+  update(dt) { this.t += dt; },
+  trophy(ctx, x, y, s, col) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(-34, -40); ctx.lineTo(34, -40); ctx.lineTo(24, 14); ctx.quadraticCurveTo(0, 34, -24, 14); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(-34, -20, 14, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+    ctx.beginPath(); ctx.arc(34, -20, 14, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+    ctx.fillRect(-8, 20, 16, 22); ctx.fillRect(-26, 42, 52, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(-14, -18, 6, 16, 0.2, 0, 7); ctx.fill();
+    ctx.restore();
+  },
+  draw(ctx) {
+    ctx.fillStyle = 'rgba(8,4,24,0.9)'; ctx.fillRect(0, 0, W, H);
+    D.rr(ctx, 40, 150, W - 80, 740, 28); ctx.fillStyle = '#2d1b69'; ctx.fill();
+    D.text(ctx, 'TOURNAMENT', W / 2, 205, 40, '#ffd23f');
+    D.text(ctx, '3 random side games in a row', W / 2, 245, 20, '#c4b5fd', 'center', null, 800);
+    D.text(ctx, 'One try each. Win and earn stars for points.', W / 2, 272, 17, '#c4b5fd', 'center', null, 700);
+    const best = (Save.data.tourney && Save.data.tourney.best) || 0, tier = Challenge.tier(best);
+    this.trophy(ctx, W / 2, 380, 1.4 + Math.sin(this.t * 2) * 0.03, Challenge.TIER_COL[tier]);
+    D.text(ctx, best ? 'Personal best: ' + best : 'No score yet', W / 2, 470, 26, '#fff');
+    D.text(ctx, Challenge.TIER_NAME[tier], W / 2, 504, 20, Challenge.TIER_COL[tier], 'center', null, 900);
+    [['BRONZE', 500, 1], ['SILVER', 1000, 2], ['GOLD', 1500, 3]].forEach(([n, pts, ti], i) => {
+      const x = W / 2 + (i - 1) * 132;
+      D.rr(ctx, x - 58, 540, 116, 90, 16); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fill();
+      this.trophy(ctx, x, 575, 0.45, Challenge.TIER_COL[ti]);
+      D.text(ctx, n, x, 606, 14, Challenge.TIER_COL[ti], 'center', null, 900);
+      D.text(ctx, pts + '+', x, 622, 14, '#fff', 'center', null, 800);
+    });
+    D.text(ctx, 'Round: win = 300 + 100 per star (max 600)', W / 2, 664, 16, '#e9d5ff', 'center', null, 700);
+    D.button(ctx, this.play, Game.t);
+    D.button(ctx, this.close, Game.t);
+  },
+  down(x, y) {
+    if (D.hit(this.play, x, y)) { Sfx.click(); this.begin(); }
+    else if (D.hit(this.close, x, y)) { Sfx.click(); Game.overlay = null; }
+  },
+  begin() {
+    const pool = MODES.map(m => m.id);
+    const picks = [];
+    while (picks.length < 3) { const m = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; picks.push({ mode: m, level: Challenge.levelFor(m, Math.random(), true) }); }
+    Game.tourney = { active: true, games: picks, idx: 0, scores: [], total: 0, cur: null };
+    this.round();
+  },
+  round() {
+    const t = Game.tourney, g = t.games[t.idx];
+    t.cur = g;
+    Game.overlay = null;
+    Game.go(MODE_SCENES()[g.mode], g.level);
+  },
+  badge(ctx) {
+    const t = Game.tourney;
+    Fx.infoPill(ctx, 'Round ' + (t.idx + 1) + '/3 · ' + t.total + ' pts', W / 2 + 40, 72, 14, { minW: 170, tint: 'rgba(245,158,11,0.85)', bottom: 'rgba(180,83,9,0.9)' });
+  },
+};
+
+// replaces the normal result popup while a tournament runs
+const TourneyStep = {
+  enter(o) {
+    const t = Game.tourney;
+    this.o = o; this.t = 0; this.fx = [];
+    this.score = o.win ? 300 + 100 * (o.stars || 0) : 0;
+    t.scores.push(this.score);
+    t.total = t.scores.reduce((a, b) => a + b, 0);
+    this.last = t.idx >= 2;
+    this.m = MODES.find(m => m.id === o.mode);
+    this.btn = { x: W / 2 - 150, y: 768, w: 300, h: 86, label: this.last ? 'FINISH' : 'NEXT GAME', size: 32, pulse: true };
+    if (o.win) { Sfx.win(); Fx.confetti(this.fx, W / 2, 400, 40, 500); } else Sfx.lose();
+    if (this.last) {
+      const d = Save.data; d.tourney = d.tourney || { best: 0, plays: 0 };
+      this.newBest = t.total > d.tourney.best;
+      d.tourney.best = Math.max(d.tourney.best, t.total); d.tourney.plays++;
+      this.tier = Challenge.tier(t.total);
+      this.coins = [0, 100, 250, 500][this.tier];
+      if (this.coins) { Save.addCoins(this.coins); Meta.event('earn', { amount: this.coins }); }
+      const st = Meta.stats(); st.bestTrophy = Math.max(st.bestTrophy || 0, this.tier);
+      if (this.tier) Meta.event('win', { mode: 'tourney', stars: this.tier });
+      Meta.check(); Save.save();
+      if (this.tier) Fx.confetti(this.fx, W / 2, 500, 60, 600);
+    }
+  },
+  update(dt) { this.t += dt; D.updFx(this.fx, dt); },
+  draw(ctx) {
+    const t = Game.tourney, o = this.o;
+    ctx.fillStyle = 'rgba(8,4,24,0.9)'; ctx.fillRect(0, 0, W, H);
+    D.rr(ctx, 40, 160, W - 80, 720, 28); ctx.fillStyle = '#2d1b69'; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = o.win ? '#ffd23f' : '#ff2d55'; ctx.stroke();
+    D.text(ctx, 'ROUND ' + (t.idx + 1) + ' OF 3', W / 2, 205, 24, '#c4b5fd');
+    D.text(ctx, this.m.name, W / 2, 250, 34, this.m.color);
+    D.text(ctx, o.win ? 'CLEARED!' : 'FAILED', W / 2, 310, 44, o.win ? '#7cf0a0' : '#ff6b81');
+    if (o.win) for (let i = 0; i < 3; i++) D.text(ctx, '★', W / 2 - 60 + i * 60, 360, 44, i < (o.stars || 0) ? '#facc15' : '#475569', 'center', '#1b1440');
+    D.text(ctx, '+' + this.score + ' pts', W / 2, 430, 48, '#ffd23f');
+    for (let i = 0; i < 3; i++) {
+      const x = W / 2 - 130 + i * 130, sc = t.scores[i];
+      D.rr(ctx, x - 52, 480, 104, 64, 14); ctx.fillStyle = sc === undefined ? 'rgba(255,255,255,0.08)' : 'rgba(255,210,63,0.2)'; ctx.fill();
+      D.text(ctx, sc === undefined ? '?' : String(sc), x, 512, 26, '#fff');
+    }
+    D.text(ctx, 'TOTAL ' + t.total, W / 2, 574, 34, '#fff');
+    if (this.last) {
+      Tourney.trophy(ctx, W / 2, 668, 0.8, Challenge.TIER_COL[this.tier]);
+      D.text(ctx, Challenge.TIER_NAME[this.tier] + (this.coins ? '  +' + this.coins + ' coins' : ''), W / 2, 736, 22, Challenge.TIER_COL[this.tier], 'center', null, 900);
+      if (this.newBest) D.text(ctx, 'NEW PERSONAL BEST!', W / 2, 610, 18, '#7cf0a0', 'center', null, 900);
+    } else D.text(ctx, 'Next: ' + MODES.find(m => m.id === t.games[t.idx + 1].mode).name, W / 2, 680, 22, '#e9d5ff', 'center', null, 800);
+    D.drawFx(ctx, this.fx);
+    D.button(ctx, this.btn, this.t);
+  },
+  down(x, y) { if (this.t > 0.5 && D.hit(this.btn, x, y)) { Sfx.click(); const t = Game.tourney; if (this.last) { Game.tourney = null; Game.go(SideGames); } else { t.idx++; Tourney.round(); } } },
+};
+
 // ---------- daily challenge ----------
 const Daily = {
   pick() {
@@ -796,11 +1142,7 @@ const Daily = {
     const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
     const r = U.rng(day * 2654435761);
     const mode = MODES[day % MODES.length].id;
-    let level;
-    if (mode === 'pin') level = 1 + Math.floor(r() * PinLevels.count * 2);
-    else if (mode === 'doodle') level = 1 + Math.floor(r() * DoodleLevels.count * 2);
-    else level = 6 + Math.floor(r() * 20);
-    return { mode, level };
+    return { mode, level: Challenge.levelFor(mode, r(), false) };
   },
   enter() {
     this.c = this.pick();
@@ -823,6 +1165,8 @@ const Daily = {
     D.text(ctx, this.m.name, W / 2, 395, 36, '#fff');
     D.text(ctx, 'Level ' + this.c.level, W / 2, 445, 30, '#fff');
     D.text(ctx, 'Does not change your progress', W / 2, 500, 17, '#fff', 'center', null, 700);
+    const st = Challenge.streak();
+    D.text(ctx, st ? '🔥 ' + st + '-day streak  (+' + 20 * Math.min(10, st + (Save.data.dailyDone === Meta.today() ? 0 : 1)) + ' coins and a boost token)' : 'Win to start a daily streak and earn a boost token', W / 2, 563, 16, '#fde68a', 'center', null, 800);
     const done = Save.data.dailyDone === Meta.today();
     D.text(ctx, done ? 'Done today! Come back tomorrow.' : 'Win it for TRIPLE coins!', W / 2, 590, 24, done ? '#7cf0a0' : '#ffd23f');
     this.play.label = done ? 'PLAY AGAIN' : 'PLAY';
@@ -969,6 +1313,7 @@ const Help = {
     ctx.fill();
     D.text(ctx, 'HOW TO PLAY', W / 2, 146, 38, '#ffd23f');
     const rows = [
+      ['TIMBER TYCOON (MAIN GAME)', '#4ade80', ['Move with the joystick, everything else is automatic.']],
       ['PIN RESCUE', '#f59e0b', ['Pull pins: gold to the hero, lava away.']],
       ['GATE RUSH', '#3b82f6', ['Drag to steer. Pick the better math gate.']],
       ['POWER TOWER', '#ef4444', ['Tap rooms. Beat only SMALLER numbers.']],
@@ -984,14 +1329,15 @@ const Help = {
     let y = 188;
     for (const [title, col, lines] of rows) {
       D.text(ctx, title, 60, y, 21, col, 'left');
-      y += 23;
+      y += 21;
       for (const l of lines) {
         D.text(ctx, '• ' + l, 66, y, 17, '#fff', 'left', null, 700);
-        y += 22;
+        y += 20;
       }
-      y += 7;
+      y += 5;
     }
-    D.text(ctx, 'Coins buy skins and upgrades in the SHOP.', W / 2, 772, 19, '#7cf0a0', 'center', null, 700);
+    D.text(ctx, 'Rows below the first are SIDE GAMES. Win one: bonus cash for', W / 2, 704, 17, '#fff', 'center', null, 700);
+    D.text(ctx, 'Timber Tycoon. Coins buy skins and upgrades in the SHOP.', W / 2, 726, 17, '#7cf0a0', 'center', null, 700);
     D.button(ctx, this.ok, Game.t);
   },
   down(x, y) { if (D.hit(this.ok, x, y)) this.ok.pressed = true; },
@@ -1135,6 +1481,9 @@ const Result = {
     this.skip = null;
     this.chestBtn = null;
     this.flyers = [];
+    this.sp = [];
+    this.starDone = 0;
+    Game.shake(o.win ? 7 : 11, o.win ? 0.3 : 0.4);
     const by = 640;
     const dl = Game.daily;
     o.daily = !!(dl && dl.mode === o.mode && dl.level === o.level);
@@ -1142,7 +1491,7 @@ const Result = {
       o.reward *= 3;
       o.title = 'DAILY DONE!';
       Save.data.dailyDone = Meta.today();
-      Meta.toast('📅 Daily challenge!', 'Triple coins');
+      Challenge.complete();
     }
     if (o.win) {
       if (!o.daily) {
@@ -1150,6 +1499,7 @@ const Result = {
         Save.data.level[o.mode] = Math.max(Save.data.level[o.mode] || 1, o.level + 1);
       }
       Save.addCoins(o.reward);
+      Meta.toast('Timber Tycoon bonus', '+$' + TimberEcon.fmt(TimberScene.bonus()) + ' cash');
       if (o.army) Meta.event('army', { n: o.army });
       if (o.power) Meta.event('power', { n: o.power });
       Meta.event('earn', { amount: o.reward });
@@ -1189,6 +1539,15 @@ const Result = {
       }
       this.flyers = this.flyers.filter(f => f.t < 1);
     }
+    // each star lands with a chime and a little burst
+    if (this.o.win && this.o.stars) {
+      while (this.starDone < this.o.stars && this.t > 0.3 + this.starDone * 0.25 + 0.2) {
+        Fx.ding(this.starDone);
+        Fx.stars(this.sp, W / 2 - 130 + this.starDone * 130, 295 - (this.starDone === 1 ? 18 : 0), 8);
+        this.starDone++;
+      }
+    }
+    D.updFx(this.sp, dt);
     for (const p of this.fx) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 4;
       if (p.y > H + 20) { p.y = -20; p.x = Math.random() * W; }
@@ -1211,7 +1570,7 @@ const Result = {
     ctx.scale(k, k);
     ctx.translate(-W / 2, -H / 2);
     const o = this.o;
-    D.rr(ctx, 40, 170, W - 80, 640, 30);
+    D.rr(ctx, 40, 170, W - 80, o.win ? 640 : 720, 30);
     ctx.fillStyle = o.win ? '#1e3a8a' : '#4c0519';
     ctx.fill();
     ctx.lineWidth = 6;
@@ -1235,6 +1594,7 @@ const Result = {
           ctx.globalAlpha = 1;
         }
       }
+      D.drawFx(ctx, this.sp);
       D.coin(ctx, W / 2 - 70, 540, 26);
       D.text(ctx, '+' + Math.floor(this.shown), W / 2 - 34, 542, 48, '#ffd23f', 'left');
       // chest progress
@@ -1331,7 +1691,7 @@ window.androidBack = () => {
   }
   if (Game.scene !== Home) {
     const mode = Object.entries(MODE_SCENES()).find(([, sc]) => sc === Game.scene);
-    if (mode) Game.go(ModeHub, mode[0]); else Game.go(Home);
+    if (mode) Game.go(ModeHub, mode[0]); else if (Game.scene === ModeHub) Game.go(SideGames); else Game.go(Home);
     return 'ok';
   }
   return 'exit';

@@ -40,6 +40,7 @@
       hero: { x: mx(level.hero[0]), y: level.hero[1], dead: false, gold: 0, deadT: 0, cause: '' },
       enemies: (level.enemies || []).map(e => ({ x: mx(e[0]), y: e[1], alive: true, attackT: 0, walkT: 0, dir: 1, deadT: 0 })),
       goal: level.goal || 'gold',
+      collect: level.collect || 'gold', // particle type the hero wants ('water' = thirsty hero)
       goldTotal: 0,
       need: 0,
       time: 0,
@@ -58,7 +59,7 @@
           const x = x0 + R + c * R * 2 + (r % 2 ? R * 0.5 : 0) + (rnd() - 0.5);
           const y = f[2] + R + r * R * 2 + (rnd() - 0.5);
           S.parts.push({ x, y, px: x, py: y, vx: 0, vy: 0, type: f[0], wave: 0, dead: false });
-          if (f[0] === 'gold') S.goldTotal++;
+          if (f[0] === S.collect) S.goldTotal++;
         }
       }
     }
@@ -286,7 +287,7 @@
           }
         }
         // hero & enemies act as solid boxes; piles under the hero lift him up
-        if (p.type !== 'gold' && p.type !== 'lava') heroContact(S, p);
+        if (p.type !== S.collect && p.type !== 'lava') heroContact(S, p);
         for (const e of S.enemies) {
           if (e.alive) boxCollide(p, enemyBox(e), p.type !== 'lava');
         }
@@ -310,7 +311,7 @@
       if (p.dead) continue;
       if (p.y > 1100) { p.dead = true; continue; }
       if (boxCollide(p, hb, false)) {
-        if (p.type === 'gold' && !h.dead) {
+        if (p.type === S.collect && !h.dead) {
           p.dead = true;
           h.gold++;
           S.events.push({ type: 'coin', x: p.x, y: p.y });
@@ -405,7 +406,7 @@
     const pinsLeft = S.pins.some(p => p.state === 'in');
     if (!pinsLeft) {
       S.result = 'lose';
-      S.reason = S.goal === 'kill' ? 'The goblin got away!' : 'Not enough gold!';
+      S.reason = S.goal === 'kill' ? 'The goblin got away!' : S.collect === 'water' ? 'Not enough water!' : 'Not enough gold!';
     }
   }
 

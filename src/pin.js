@@ -14,6 +14,8 @@ const PinScene = {
     this.done = false;
     this.stuckT = 0;
     this.pullOrder = [];
+    this.banner = null;
+    this.celebrated = false;
     this.tagline = this.levelNo > 1 && this.levelNo % 3 === 0 ? AD_TAGLINES[this.levelNo % AD_TAGLINES.length] : '';
     Hud.makeBarButtons(this);
     this.bricks = this.makeBricks();
@@ -35,6 +37,7 @@ const PinScene = {
     this.t += dt;
     D.updFx(this.fx, dt);
     D.updFloat(this.floats, dt);
+    this.banner = Fx.updBanner(this.banner, dt);
     if (paused) return;
     const S = this.S;
     PinSim.step(S, dt);
@@ -42,6 +45,13 @@ const PinScene = {
     const pinsLeft = S.pins.some(p => p.state === 'in');
     if (!S.result && !pinsLeft && S.calmT > 0.5) this.stuckT += dt;
     if (!S.result && pinsLeft) this.stuckT = 0;
+    if (S.result === 'win' && !this.celebrated) {
+      this.celebrated = true;
+      this.banner = Fx.banner('RESCUED!', '#7cf0a0', 380, 1.3);
+      Fx.confetti(this.fx, S.hero.x, S.hero.y - 60, 60, 600);
+      Fx.stars(this.fx, S.hero.x, S.hero.y - 60, 8);
+      Game.shake(5, 0.25);
+    }
     if (S.result && !this.done) {
       this.endT += dt;
       if (this.endT > (S.result === 'win' ? 0.6 : 0.3)) this.finish();
@@ -50,7 +60,7 @@ const PinScene = {
 
   onEvent(e) {
     switch (e.type) {
-      case 'pull': Sfx.pin(); D.burst(this.fx, e.x, e.y, '#e5e7eb', 6, 150, 4); break;
+      case 'pull': Sfx.pin(); D.burst(this.fx, e.x, e.y, '#e5e7eb', 6, 150, 4); Fx.ring(this.fx, e.x, e.y, '#fff', 30); break;
       case 'coin':
         Sfx.coin();
         D.burst(this.fx, e.x, e.y, '#ffd23f', 3, 160, 4);
@@ -74,7 +84,7 @@ const PinScene = {
         Sfx.hurt();
         Game.shake(12, 0.4);
         D.burst(this.fx, e.x, e.y, e.cause === 'lava' ? '#ff6b1a' : '#ff2d55', 20, 320, 6);
-        D.floater(this.floats, e.x, e.y - 60, e.cause === 'lava' ? 'OUCH!' : 'BONK!', '#ff2d55', 36);
+        this.banner = Fx.banner(e.cause === 'lava' ? 'OUCH!' : 'BONK!', '#ff4d6d', 380, 1.2);
         break;
     }
   },
@@ -194,20 +204,17 @@ const PinScene = {
     if (this.tagline && this.t < 4) Hud.adBanner(ctx, this.tagline, 175, this.t);
     if (this.t < 5 && this.level.hint && !S.pins.some(p => p.state !== 'in')) {
       ctx.globalAlpha = Math.min(1, (5 - this.t) * 2);
-      D.text(ctx, this.level.hint, W / 2, 925, 22, '#fff');
+      Fx.infoPill(ctx, this.level.hint, W / 2, 922, 20, { minW: 340 });
       ctx.globalAlpha = 1;
       if (this.levelNo === 1) this.drawHand(ctx, S);
     }
-    if (this.stuckT > 1.5) {
-      D.text(ctx, 'Stuck? Tap  ↻  to retry', W / 2, 925, 22, '#ffd23f');
-    }
+    if (this.stuckT > 1.5) Fx.infoPill(ctx, 'Stuck? Tap  ↻  to retry', W / 2, 922, 20, { minW: 320, tint: 'rgba(255,210,63,0.85)', bottom: 'rgba(240,140,20,0.9)', color: '#3b2a00' });
+    Fx.drawBanner(ctx, this.banner);
   },
 
   drawGoal(ctx, S) {
     const y = 108;
-    D.rr(ctx, 20, y - 20, W - 40, 40, 20);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fill();
+    Fx.pill(ctx, 20, y - 20, W - 40, 40, { tint: 'rgba(30,20,90,0.6)', bottom: 'rgba(10,6,40,0.7)' });
     const kills = S.enemies.length;
     const alive = S.enemies.filter(e => e.alive).length;
     let label = this.level.name;
@@ -216,15 +223,7 @@ const PinScene = {
     if (S.goal !== 'kill') {
       const k = Math.min(1, S.hero.gold / S.need);
       const bw = 130;
-      D.rr(ctx, x - bw, y - 9, bw, 18, 9);
-      ctx.fillStyle = '#3f3a5e';
-      ctx.fill();
-      if (k > 0) {
-        D.rr(ctx, x - bw, y - 9, Math.max(18, bw * k), 18, 9);
-        ctx.fillStyle = k >= 1 ? '#34c759' : '#ffd23f';
-        ctx.fill();
-      }
-      D.text(ctx, `${S.hero.gold}/${S.need}`, x - bw / 2, y + 1, 15, '#fff', 'center', '#000');
+      Fx.bar(ctx, x - bw, y - 11, bw, 22, k, k >= 1 ? '#34c759' : '#ffd23f', `${S.hero.gold}/${S.need}`);
       D.coin(ctx, x - bw - 16, y, 11);
       x -= bw + 40;
     }
@@ -240,19 +239,7 @@ const PinScene = {
   drawHand(ctx, S) {
     const p = S.pins.find(q => q.state === 'in');
     if (!p) return;
-    const k = (Math.sin(this.t * 4) + 1) / 2;
-    const x = p.x2 - p.dx * 10 + p.dx * k * 30, y = p.y2 + 26 + p.dy * k * 30;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#1b1440';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(0, 18, 14, 18, 0, 0, 7);
-    ctx.fill(); ctx.stroke();
-    D.rr(ctx, -5, -8, 10, 26, 5);
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
+    Fx.finger(ctx, Math.min(W - 30, p.x2 + p.dx * 15) - 12, p.y2 + p.dy * 15);
   },
 
   drawPin(ctx, p) {

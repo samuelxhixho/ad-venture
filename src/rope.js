@@ -2,7 +2,7 @@
 'use strict';
 
 const RopeScene = {
-  bars: ['#0f766e', '#134e4a'],
+  bars: ['#2dd4bf', '#365314'],
   enter(level) {
     this.levelNo = level || 1;
     this.L = RopeLevels.generate(this.levelNo);
@@ -19,6 +19,8 @@ const RopeScene = {
     this.shown = false;
     this.winT = 0;
     this.sparks = [];
+    this.banner = null;
+    this.squashT = 0;
     Hud.makeBarButtons(this);
   },
 
@@ -26,6 +28,8 @@ const RopeScene = {
     this.t += dt;
     D.updFx(this.fx, dt);
     D.updFloat(this.floats, dt);
+    this.banner = Fx.updBanner(this.banner, dt);
+    if (this.squashT > 0) this.squashT -= dt * 3;
     for (const p of this.trail) p.a -= dt * 4;
     this.trail = this.trail.filter(p => p.a > 0);
     if (paused) return;
@@ -47,6 +51,7 @@ const RopeScene = {
       if (e.type === 'bump') {
         Sfx.limited('rbump', 70, () => Sfx.tone(260 + Math.min(300, e.s * 40), 0.07, 'triangle', 0.09));
         D.burst(this.fx, e.x, e.y, '#fde68a', 4, 120, 3);
+        this.squashT = 1;
       }
     }
     if (S.result && !this.result) {
@@ -54,13 +59,15 @@ const RopeScene = {
       const b = S.ball;
       if (S.result === 'win') {
         Sfx.win();
-        D.burst(this.fx, b.x, b.y - 10, '#ffd23f', 40, 420, 6);
-        D.floater(this.floats, W / 2, 330, 'YUM!', '#ffd23f', 56);
+        Fx.confetti(this.fx, b.x, b.y - 10, 60, 560);
+        Fx.stars(this.fx, b.x, b.y - 10, 10);
+        Game.shake(6, 0.3);
+        this.banner = Fx.banner('YUM!', '#ffd23f', 330, 1.4);
       } else {
         Sfx.hurt();
         Game.shake(10, 0.3);
         D.burst(this.fx, b.x, Math.min(b.y, 880), '#ef4444', 24, 300, 5);
-        D.floater(this.floats, W / 2, 330, S.why === 'spikes' || S.why === 'bomb' ? 'OUCH!' : 'MISSED!', '#ff2d55', 56);
+        this.banner = Fx.banner(S.why === 'spikes' ? 'OUCH!' : S.why === 'bomb' ? 'BOOM!' : S.why === 'stuck' ? 'STUCK!' : 'MISSED!', '#ff4d6d', 330, 1.3);
       }
     }
     if (this.result) {
@@ -105,22 +112,23 @@ const RopeScene = {
   // ---------- drawing ----------
   draw(ctx) {
     const S = this.S, L = this.L;
-    D.bg(ctx, '#0f766e', '#134e4a');
-    // soft background stripes
-    ctx.fillStyle = 'rgba(255,255,255,0.04)';
-    for (let i = 0; i < 8; i++) ctx.fillRect(0, 100 + i * 120, W, 60);
-    // ground
-    ctx.fillStyle = '#3f6212';
+    D.bg(ctx, '#2dd4bf', '#115e59');
+    // soft sunbeams and a hanging-gardens look: diagonal light stripes, grass with tufts
+    Fx.stripes(ctx, 'rgba(255,255,255,0.05)', 70, this.t);
+    const gg = ctx.createLinearGradient(0, 900, 0, 960);
+    gg.addColorStop(0, '#65a30d'); gg.addColorStop(1, '#365314');
+    ctx.fillStyle = gg;
     ctx.fillRect(0, 900, W, 60);
-    ctx.fillStyle = '#4d7c0f';
-    ctx.fillRect(0, 900, W, 10);
+    ctx.fillStyle = '#a3e635';
+    ctx.fillRect(0, 900, W, 8);
+    ctx.fillStyle = '#84cc16';
+    for (let x = 6; x < W; x += 22) { ctx.beginPath(); ctx.moveTo(x, 900); ctx.lineTo(x + 4, 891 - (x % 3) * 2); ctx.lineTo(x + 8, 900); ctx.fill(); }
     // spikes
     for (const h of L.spikes) this.drawSpikes(ctx, h);
     // ramps and pegs
     for (let i = 2; i < L.segs.length; i++) this.drawPlank(ctx, L.segs[i]);
     for (const c of L.pegs) {
-      ctx.fillStyle = '#475569'; ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, 7); ctx.fill();
-      ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(c[0] - c[2] * 0.25, c[1] - c[2] * 0.25, c[2] * 0.45, 0, 7); ctx.fill();
+      Fx.ball(ctx, c[0], c[1], c[2], '#64748b', c[1] + c[2] + 4);
     }
     for (const b of L.bombs) this.drawBomb(ctx, b);
     this.drawBasket(ctx);
@@ -164,25 +172,23 @@ const RopeScene = {
     D.drawFx(ctx, this.fx);
     D.drawFloat(ctx, this.floats);
     Hud.bar(ctx, this, 'Level ' + this.levelNo);
-    D.text(ctx, '✂ ' + this.cuts, W - 30, 115, 24, '#fff', 'right');
+    Fx.infoPill(ctx, '✂ ' + this.cuts + '  (par ' + this.L.min + ')', W - 110, 114, 20, { minW: 170, color: this.cuts > this.L.min ? '#fca5a5' : '#fff' });
+    Fx.drawBanner(ctx, this.banner);
     if (this.levelNo <= 2 && this.cuts === 0 && !this.result) {
-      D.text(ctx, 'Swipe across the rope to cut it!', W / 2, 150, 22, '#fff', 'center', null);
-      const k = (this.t % 1.6) / 1.6;
-      const a = S.ropes[0].pts, m = a[Math.floor(a.length / 2)];
-      const fx = m.x - 50 + k * 100, fy = m.y + 14 - k * 20;
-      ctx.globalAlpha = 0.85; D.text(ctx, '👆', fx, fy, 40, '#fff', 'center', null); ctx.globalAlpha = 1;
+      Fx.infoPill(ctx, 'Swipe across the rope to cut it!', W / 2, 168, 20, { minW: 380 });
+      const a = S.ropes[this.hintRope || 0].pts, m = a[Math.floor(a.length / 2)];
+      Fx.finger(ctx, m.x - 50, m.y + 14, m.x + 50, m.y - 14);
     }
   },
 
   drawRope(ctx, pts, alpha) {
     ctx.globalAlpha = alpha;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.stroke();
-    ctx.strokeStyle = '#d6a15b'; ctx.lineWidth = 4;
-    ctx.stroke();
+    const path = () => { ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke(); };
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 8; ctx.save(); ctx.translate(2, 3); path(); ctx.restore();
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 7; path();
+    ctx.strokeStyle = '#d6a15b'; ctx.lineWidth = 4; path();
+    ctx.strokeStyle = 'rgba(120,53,15,0.55)'; ctx.lineWidth = 4; ctx.setLineDash([3, 6]); path(); ctx.setLineDash([]);
     ctx.globalAlpha = 1;
   },
   drawPlank(ctx, s) {
@@ -224,7 +230,9 @@ const RopeScene = {
       scared: !win && !this.result && this.S.ball.y > 500, dead: this.result === 'lose', flip: side < 0,
     });
     // basket
-    ctx.fillStyle = '#92400e';
+    const bk = ctx.createLinearGradient(0, 805, 0, 900);
+    bk.addColorStop(0, '#c2701a'); bk.addColorStop(1, '#78350f');
+    ctx.fillStyle = bk;
     D.rr(ctx, gx - 62, 805, 124, 95, 10); ctx.fill();
     ctx.fillStyle = '#451a03';
     D.rr(ctx, gx - 50, 815, 100, 85, 6); ctx.fill();
@@ -238,7 +246,11 @@ const RopeScene = {
     const sp = Math.hypot(this.S.ball.x - this.S.ball.px, this.S.ball.y - this.S.ball.py);
     ctx.save(); ctx.translate(x, y);
     ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(2, 4, R, R, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
+    const sq = Fx.squash(this.squashT, 0.15);
+    ctx.scale(sq[0], sq[1]);
+    const ag = ctx.createRadialGradient(-R * 0.35, -R * 0.4, 2, 0, 0, R);
+    ag.addColorStop(0, '#fb7185'); ag.addColorStop(0.5, '#dc2626'); ag.addColorStop(1, '#991b1b');
+    ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#7f1d1d'; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(-6, -7, 4, 3, -0.6, 0, 7); ctx.fill();
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -R + 2); ctx.lineTo(2, -R - 5); ctx.stroke();

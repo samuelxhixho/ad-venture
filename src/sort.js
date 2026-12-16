@@ -7,7 +7,7 @@ const SortScene = (() => {
   const TH = UNIT * 4 + NECK;
 
   return {
-    bars: ['#0f766e', '#042f2e'],
+    bars: ['#14b8a6', '#0b3b4f'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = SortGen.generate(this.levelNo);
@@ -28,6 +28,9 @@ const SortScene = (() => {
       this.shown = false;
       this.shakeTube = -1;
       this.shakeT = 0;
+      this.banner = null;
+      this.tutHint = null;
+      this.corkT = {};
       this.capped = new Set(this.tubes.map((t, i) => (this.isDone(t) ? i : -1)).filter(i => i >= 0));
       this.layout();
       Hud.makeBarButtons(this);
@@ -80,6 +83,8 @@ const SortScene = (() => {
       this.t += dt;
       D.updFx(this.fx, dt);
       D.updFloat(this.floats, dt);
+      this.banner = Fx.updBanner(this.banner, dt);
+      for (const k in this.corkT) if (this.corkT[k] > 0) this.corkT[k] -= dt * 2.5;
       if (this.shakeT > 0) this.shakeT -= dt;
       if (paused) return;
       if (this.anim) {
@@ -94,7 +99,10 @@ const SortScene = (() => {
             this.capped.add(a.b);
             const p = this.pos[a.b];
             D.burst(this.fx, p.x + TW / 2, p.y, COLORS[this.tubes[a.b][0]], 18, 260, 5);
-            Sfx.power();
+            Fx.ring(this.fx, p.x + TW / 2, p.y + TH / 2, COLORS[this.tubes[a.b][0]], 60);
+            Fx.sparkles(this.fx, p.x + TW / 2, p.y + TH / 2, 8, '#fff', 60);
+            this.corkT[a.b] = 1;
+            Fx.ding(this.capped.size - 1);
           }
         }
         if (a.t >= 0.7) {
@@ -102,7 +110,9 @@ const SortScene = (() => {
           if (SortGen.solved(this.tubes, this.cap)) {
             this.result = 'win';
             Sfx.win();
-            D.floater(this.floats, W / 2, 200, 'SORTED!', '#ffd23f', 54);
+            this.banner = Fx.banner('SORTED!', '#ffd23f', 260, 1.4);
+            Fx.confetti(this.fx, W / 2, 520, 60, 600);
+            Game.shake(5, 0.25);
           }
         }
       }
@@ -139,7 +149,13 @@ const SortScene = (() => {
     },
 
     draw(ctx) {
-      D.bg(ctx, '#0f766e', '#042f2e');
+      D.bg(ctx, '#14b8a6', '#0b3b4f');
+      Fx.stripes(ctx, 'rgba(255,255,255,0.04)', 80, this.t);
+      // shelf under each row of tubes
+      for (const row of [...new Set(this.pos.map(p => p.y))]) {
+        const x0 = Math.min(...this.pos.map(p => p.x)) - 20, x1 = Math.max(...this.pos.map(p => p.x)) + TW + 20;
+        Fx.gloss(ctx, x0, row + TH + 2, x1 - x0, 14, '#2dd4bf', { r: 7, rim: 1.5 });
+      }
       // bubbles
       ctx.fillStyle = 'rgba(255,255,255,0.06)';
       for (let i = 0; i < 18; i++) {
@@ -161,17 +177,17 @@ const SortScene = (() => {
       D.drawFx(ctx, this.fx);
       D.drawFloat(ctx, this.floats);
       Hud.bar(ctx, this, 'Level ' + this.levelNo);
-      D.rr(ctx, 20, 92, W - 40, 36, 18);
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fill();
-      D.text(ctx, `Moves ${this.moves}   ·   Par ${this.L.par}`, W / 2, 111, 19, '#fff', 'center', null, 800);
+      Fx.infoPill(ctx, `Moves ${this.moves}   ·   Par ${this.L.par}`, W / 2, 111, 19, { minW: W - 40, color: this.moves > this.L.par ? '#fde68a' : '#fff' });
+      Fx.drawBanner(ctx, this.banner);
       this.undoBtn.disabled = !this.history.length || !!this.result;
       this.tubeBtn.disabled = this.extraUsed || Save.data.coins < 60 || !!this.result;
       this.tubeBtn.label = this.extraUsed ? 'USED' : '+TUBE 60';
       D.button(ctx, this.undoBtn, this.t);
       D.button(ctx, this.tubeBtn, this.t);
-      if (this.levelNo === 1 && this.moves === 0 && this.t < 10) {
-        D.text(ctx, 'Tap a tube, then tap where to pour.', W / 2, 180, 22, '#fff');
+      if (this.levelNo <= 2 && this.moves === 0 && !this.anim) {
+        Fx.infoPill(ctx, 'Tap a tube, then tap where to pour.', W / 2, 172, 20, { minW: 400 });
+        const th = this.tutHint || (this.tutHint = this.hint());
+        if (th) { const pt = this.pos[this.sel < 0 ? th.a : th.b]; Fx.finger(ctx, pt.x + TW / 2, pt.y + TH * 0.4); }
       }
     },
 
@@ -214,10 +230,14 @@ const SortScene = (() => {
       ctx.lineWidth = 4;
       ctx.strokeStyle = this.sel === i ? '#fde047' : 'rgba(255,255,255,0.85)';
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(-TW / 2 + 8, NECK, 6, TH - NECK - 20);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      D.rr(ctx, -TW / 2 + 7, NECK, 6, TH - NECK - 24, 3); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      D.rr(ctx, TW / 2 - 12, NECK + 10, 4, TH - NECK - 40, 2); ctx.fill();
       // cork when finished
       if (this.capped.has(i)) {
+        const bob = (this.corkT[i] || 0) > 0 ? -Math.sin(this.corkT[i] * 3) * 10 : 0;
+        ctx.translate(0, bob);
         ctx.fillStyle = '#b45309';
         D.rr(ctx, -TW / 2 + 4, -14, TW - 8, 18, 5);
         ctx.fill();

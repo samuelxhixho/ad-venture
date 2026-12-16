@@ -89,6 +89,10 @@ const Music = {
       // lead
       const ln = s.lead[st % s.lead.length];
       if (ln > 0) this.note(this.hz(ln), t, sixteenth * 1.9, s.leadType, s.leadType === 'square' ? 0.022 : 0.04);
+      // optional extra layers used by the Timber Tycoon songs
+      if (s.counter) { const cn = s.counter[st % s.counter.length]; if (cn > 0) this.note(this.hz(cn), t, sixteenth * 6, 'sine', 0.022); }
+      if (s.drum && st % 4 === 0) this.note(this.hz(st % 8 === 0 ? 38 : 45), t, sixteenth * 1.2, 'sine', 0.07);
+      if (s.bells && st % 8 === 0) this.note(this.hz(chord[2] + 24), t, sixteenth * 4, 'sine', 0.016);
       // hats for the play song
       if (!s.arp && st % 2 === 1) this.hat(t);
       this.step++;

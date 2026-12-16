@@ -22,13 +22,27 @@ const ACHIEVEMENTS = [
   { id: 'rope_10', name: 'Snip Snip', desc: 'Reach Snip & Snack level 10', reward: 200, test: (s, d) => d.level.rope >= 10 },
   { id: 'bolt_10', name: 'Handyman', desc: 'Reach Bolt Board level 10', reward: 200, test: (s, d) => d.level.bolt >= 10 },
   { id: 'stack_10', name: 'Sky High', desc: 'Reach Perfect Stack level 10', reward: 200, test: (s, d) => d.level.stack >= 10 },
-  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in all 11 modes', reward: 350, test: s => MODES.every(m => (s.modeWins[m.id] || 0) > 0) },
+  { id: 'timber_shop', name: 'Open for Business', desc: 'Build the Furniture Shop (Timber Tycoon)', reward: 100, test: (s, d) => d.timber && d.timber.s.tier >= 1 },
+  { id: 'timber_store', name: 'Lumber Baron', desc: 'Build the Timber Store', reward: 200, test: (s, d) => d.timber && d.timber.s.tier >= 2 },
+  { id: 'timber_factory', name: 'Timber Tycoon', desc: 'Build the Mega Factory', reward: 400, test: (s, d) => d.timber && d.timber.s.tier >= 3 },
+  { id: 'timber_1m', name: 'Millionaire Axe', desc: 'Earn $1M in Timber Tycoon', reward: 300, test: (s, d) => d.timber && d.timber.life >= 1e6 },
+  { id: 'all_modes', name: 'Ad Collector', desc: 'Win in the first 11 modes', reward: 350, test: s => MODES.slice(0, 11).every(m => (s.modeWins[m.id] || 0) > 0) },
   { id: 'stars_10', name: 'Star Struck', desc: 'Get 3 stars 10 times', reward: 200, test: s => s.threeStars >= 10 },
   { id: 'rich_1k', name: 'Pocket Money', desc: 'Hold 1,000 coins', reward: 100, test: (s, d) => d.coins >= 1000 },
   { id: 'earn_10k', name: 'Tycoon', desc: 'Earn 10,000 coins in total', reward: 500, test: s => s.earned >= 10000 },
   { id: 'skins_3', name: 'Dress Up', desc: 'Own 3 skins', reward: 150, test: (s, d) => d.skins.length >= 3 },
   { id: 'skins_all', name: 'Fashion Icon', desc: 'Own every skin', reward: 1000, test: (s, d) => d.skins.length >= SKINS.length },
   { id: 'spin_7', name: 'Lucky Seven', desc: 'Spin the wheel 7 times', reward: 200, test: s => s.spins >= 7 },
+  { id: 'pin2_10', name: 'Water Pins', desc: 'Reach Water Pins level 10', reward: 200, test: (s, d) => d.level.pin2 >= 10 },
+  { id: 'bridge_10', name: 'Bridge Draw', desc: 'Reach Bridge Draw level 10', reward: 200, test: (s, d) => d.level.bridge >= 10 },
+  { id: 'ball_10', name: 'Ball Sort', desc: 'Reach Ball Sort level 10', reward: 200, test: (s, d) => d.level.ball >= 10 },
+  { id: 'park_10', name: 'Parking Escape', desc: 'Reach Parking Escape level 10', reward: 200, test: (s, d) => d.level.park >= 10 },
+  { id: 'crowd_10', name: 'Crowd Clash', desc: 'Reach Crowd Clash level 10', reward: 200, test: (s, d) => d.level.crowd >= 10 },
+  { id: 'knife_10', name: 'Knife Hit', desc: 'Reach Knife Hit level 10', reward: 200, test: (s, d) => d.level.knife >= 10 },
+  { id: 'screw_10', name: 'Screw Puzzle', desc: 'Reach Screw Puzzle level 10', reward: 200, test: (s, d) => d.level.screw >= 10 },
+  { id: 'all_18', name: 'Ad Hoarder', desc: 'Win in all 18 modes', reward: 600, test: s => MODES.every(m => (s.modeWins[m.id] || 0) > 0) },
+  { id: 'daily_3', name: 'Daily Habit', desc: 'Keep a 3-day daily streak', reward: 300, test: s => (s.bestStreak || 0) >= 3 },
+  { id: 'tourney_gold', name: 'Champion', desc: 'Win a gold trophy in the tournament', reward: 500, test: s => (s.bestTrophy || 0) >= 3 },
   { id: 'wins_50', name: 'Veteran', desc: 'Win 50 levels', reward: 500, test: s => s.wins >= 50 },
 ];
 
@@ -101,7 +115,7 @@ const Meta = {
   },
 
   update(dt) {
-    if (this.toasts.length) {
+    if (this.toasts.length && !this.hold) { // hold = a camera celebration/intro is on screen: toasts wait
       const t = this.toasts[0];
       t.t += dt;
       if (t.t > 2.6) this.toasts.shift();
@@ -111,10 +125,11 @@ const Meta = {
   },
 
   draw(ctx) {
-    if (!this.toasts.length) return;
+    if (!this.toasts.length || this.hold) return;
     const t = this.toasts[0];
     const k = t.t < 0.3 ? U.ease(t.t / 0.3) : t.t > 2.3 ? 1 - (t.t - 2.3) / 0.3 : 1;
-    const y = -80 + k * 180;
+    const y = (Game.overlay === Result || Game.overlay === TourneyStep) ? 880 : 196; // under the result card so it never hides the title; otherwise fixed below the top HUD and the goal banner; it pops/fades in place, never slides over the HUD
+    ctx.save(); ctx.globalAlpha = Math.min(1, k * 1.5); ctx.translate(W / 2, y); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-W / 2, -y);
     D.rr(ctx, 40, y - 40, W - 80, 80, 20);
     ctx.fillStyle = '#facc15';
     ctx.fill();
@@ -123,6 +138,7 @@ const Meta = {
     ctx.stroke();
     D.text(ctx, t.title, W / 2, y - 12, 26, '#fff', 'center', '#78350f');
     D.text(ctx, t.sub, W / 2, y + 20, 20, '#78350f', 'center', null, 800);
+    ctx.restore();
   },
 
   today() {
@@ -146,14 +162,14 @@ const Trophies = {
     let y = 112;
     for (const a of ACHIEVEMENTS) {
       const got = !!Save.data.achievements[a.id];
-      D.rr(ctx, 24, y, W - 48, 23, 9);
+      D.rr(ctx, 24, y, W - 48, 21, 9);
       ctx.fillStyle = got ? '#4c1d95' : '#1e1b3a';
       ctx.fill();
-      D.text(ctx, got ? "🏆" : "🔒", 44, y + 12, 15, '#fff', 'center', null);
-      D.text(ctx, a.name, 64, y + 12, 15, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
-      D.text(ctx, a.desc, 228, y + 12, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
-      D.text(ctx, "+" + a.reward, W - 36, y + 12, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
-      y += 26;
+      D.text(ctx, got ? "🏆" : "🔒", 44, y + 11, 15, '#fff', 'center', null);
+      D.text(ctx, a.name, 64, y + 11, 15, got ? '#ffd23f' : '#94a3b8', 'left', null, 900);
+      D.text(ctx, a.desc, 228, y + 11, 13, got ? '#e9d5ff' : '#64748b', 'left', null, 700);
+      D.text(ctx, "+" + a.reward, W - 36, y + 11, 14, got ? '#7cf0a0' : '#64748b', 'right', null, 900);
+      y += 23;
     }
     const s = Save.data.stats;
     const mins = Math.floor(s.playTime / 60);

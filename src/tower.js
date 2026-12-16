@@ -6,7 +6,7 @@ const TowerScene = (() => {
   const towerX = i => 30 + i * (TW + GAP);
 
   return {
-    bars: ['#ff9a8b', '#3a2d5c'],
+    bars: ['#ffb199', '#251b45'],
     enter(level) {
       this.levelNo = level || 1;
       this.L = TowerGen.generate(this.levelNo);
@@ -31,6 +31,8 @@ const TowerScene = (() => {
       this.reason = '';
       this.endT = 0;
       this.dead = false;
+      this.banner = null;
+      this.squashT = 0;
       this.tagline = this.levelNo % 3 === 2 ? AD_TAGLINES[(this.levelNo + 3) % AD_TAGLINES.length] : '';
       Hud.makeBarButtons(this);
     },
@@ -51,6 +53,8 @@ const TowerScene = (() => {
       this.t += dt;
       D.updFx(this.fx, dt);
       D.updFloat(this.floats, dt);
+      this.banner = Fx.updBanner(this.banner, dt);
+      if (this.squashT > 0) this.squashT -= dt * 2.5;
       this.shownPower += (this.power - this.shownPower) * Math.min(1, dt * 8);
       if (Math.abs(this.power - this.shownPower) < 0.5) this.shownPower = this.power;
       const target = Math.max(0, towerX(this.cur) - 250);
@@ -93,7 +97,7 @@ const TowerScene = (() => {
         Sfx.hurt();
         Game.shake(12, 0.4);
         D.burst(this.fx, sx - 30, a.to.y - 40, '#ff2d55', 20, 300, 6);
-        D.floater(this.floats, sx, a.to.y - 120, room.kind === 'enemy' ? 'TOO STRONG!' : 'DRAINED!', '#ff2d55', 32);
+        this.banner = Fx.banner(room.kind === 'enemy' ? 'TOO STRONG!' : 'DRAINED!', '#ff4d6d', 300, 1.3);
         this.result = 'lose';
         this.reason = room.kind === 'enemy' ? `Power ${U.fmt(before)} vs ${U.fmt(room.v)}. Ouch.` : 'The trap took all your power!';
         return;
@@ -102,6 +106,9 @@ const TowerScene = (() => {
       this.power = after;
       this.hero.x = a.to.x;
       const d = after - before;
+      this.squashT = 1;
+      Fx.ring(this.fx, this.hero.x - this.camX, this.hero.y - 40, d >= 0 ? '#7cf0a0' : '#ff6b6b', 50);
+      if (d >= 0) Fx.sparkles(this.fx, this.hero.x - this.camX, this.hero.y - 60, 8, '#fff6b0', 50);
       if (room.kind === 'enemy') {
         Sfx.power();
         D.burst(this.fx, sx + 20, a.to.y - 40, room.boss ? '#a855f7' : '#4ade80', room.boss ? 40 : 16, 300, 6);
@@ -120,10 +127,14 @@ const TowerScene = (() => {
         if (this.cur === this.towers.length - 1) {
           this.result = 'win';
           Sfx.win();
-          D.floater(this.floats, W / 2, 300, 'ALL CLEAR!', '#ffd23f', 50);
+          this.banner = Fx.banner('ALL CLEAR!', '#ffd23f', 300, 1.4);
+          Fx.confetti(this.fx, W / 2, 500, 60, 600);
+          Fx.stars(this.fx, this.hero.x - this.camX, this.hero.y - 60, 10);
+          Game.shake(7, 0.3);
         } else {
           this.cur++;
-          D.floater(this.floats, W / 2, 260, 'NEXT TOWER!', '#ffd23f', 40);
+          this.banner = Fx.banner('NEXT TOWER!', '#ffd23f', 250, 1.0);
+          Fx.ding(2);
         }
       }
     },
@@ -150,21 +161,40 @@ const TowerScene = (() => {
 
     // ---------- drawing ----------
     draw(ctx) {
-      D.bg(ctx, '#ff9a8b', '#6a4c93');
-      // sun + mountains
-      ctx.fillStyle = 'rgba(255,240,200,0.7)';
-      ctx.beginPath(); ctx.arc(420 - this.camX * 0.05, 230, 70, 0, 7); ctx.fill();
+      D.bg(ctx, '#ffb199', '#6a4c93');
+      // sun with halo, drifting clouds, two mountain layers
+      const sx0 = 420 - this.camX * 0.05;
+      const sg = ctx.createRadialGradient(sx0, 230, 20, sx0, 230, 190);
+      sg.addColorStop(0, 'rgba(255,245,200,0.9)'); sg.addColorStop(0.4, 'rgba(255,220,160,0.35)'); sg.addColorStop(1, 'rgba(255,200,150,0)');
+      ctx.fillStyle = sg; ctx.fillRect(sx0 - 200, 30, 400, 400);
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath(); ctx.arc(sx0, 230, 62, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      for (let i = 0; i < 4; i++) {
+        const cx = ((i * 190 + this.t * (6 + i * 2) - this.camX * 0.08) % (W + 200)) - 100, cy = 170 + i * 70;
+        ctx.beginPath(); ctx.ellipse(cx, cy, 60, 16, 0, 0, 7); ctx.ellipse(cx + 34, cy - 10, 34, 14, 0, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = '#7a5aa6';
+      ctx.beginPath();
+      ctx.moveTo(0, GROUND);
+      for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 640 - Math.abs(Math.sin((x + this.camX * 0.1 + 90) * 0.011)) * 130);
+      ctx.lineTo(W, GROUND);
+      ctx.fill();
       ctx.fillStyle = '#4b3a7a';
       ctx.beginPath();
       ctx.moveTo(0, GROUND);
-      for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 560 - Math.abs(Math.sin((x + this.camX * 0.2) * 0.008)) * 160);
+      for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 600 - Math.abs(Math.sin((x + this.camX * 0.2) * 0.008)) * 160);
       ctx.lineTo(W, GROUND);
       ctx.fill();
       // ground
-      ctx.fillStyle = '#3a2d5c';
+      const gg = ctx.createLinearGradient(0, GROUND, 0, H);
+      gg.addColorStop(0, '#4a3a78'); gg.addColorStop(1, '#251b45');
+      ctx.fillStyle = gg;
       ctx.fillRect(0, GROUND, W, H - GROUND);
-      ctx.fillStyle = '#5a9e4b';
+      ctx.fillStyle = '#6fbf5a';
       ctx.fillRect(0, GROUND, W, 14);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(0, GROUND, W, 4);
 
       ctx.save();
       ctx.translate(-this.camX, 0);
@@ -176,6 +206,8 @@ const TowerScene = (() => {
         const rr = this.roomRect(this.hintData.t, this.hintData.r);
         Hud.hintRing(ctx, rr.x + rr.w / 2, rr.y + rr.h / 2, 52);
       }
+      const [hq, hr2] = Fx.squash(this.squashT, 0.18);
+      ctx.save(); ctx.translate(this.hero.x, this.hero.y); ctx.scale(hq, hr2); ctx.translate(-this.hero.x, -this.hero.y);
       D.hero(ctx, this.hero.x, this.hero.y, 0.9, Save.skin(), {
         dead: this.dead,
         happy: this.result === 'win',
@@ -183,19 +215,20 @@ const TowerScene = (() => {
         walk: a && a.stage === 'jump' ? this.t * 20 : 0,
         bob: fighting ? Math.sin(this.t * 40) * 3 : 0,
       });
+      ctx.restore();
       if (!this.dead) this.powerTag(ctx, this.hero.x, this.hero.y - 100, U.fmt(Math.round(this.shownPower)), '#16a34a', 1.15);
       ctx.restore();
 
       D.drawFx(ctx, this.fx);
       D.drawFloat(ctx, this.floats);
       Hud.bar(ctx, this, 'Level ' + this.levelNo);
-      D.rr(ctx, 20, 92, W - 40, 36, 18);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fill();
-      D.text(ctx, `Tower ${this.cur} / ${this.towers.length - 1}   ·   clear every room`, W / 2, 111, 18, '#fff', 'center', null, 800);
+      Fx.infoPill(ctx, `Tower ${this.cur} / ${this.towers.length - 1}   ·   clear every room`, W / 2, 111, 18, { minW: W - 40 });
+      Fx.drawBanner(ctx, this.banner);
       if (this.tagline && this.t < 4) Hud.adBanner(ctx, this.tagline, 175, this.t);
-      if (this.levelNo === 1 && this.t < 8 && !this.anim && !this.result && this.towers[1].every(r => !r.done)) {
-        D.text(ctx, 'Tap a room. Beat SMALLER numbers!', W / 2, 920, 22, '#fff');
+      if (this.levelNo <= 2 && !this.anim && !this.result && this.towers[this.cur].every(r => !r.done)) {
+        Fx.infoPill(ctx, 'Tap a room. Beat SMALLER numbers!', W / 2, 912, 20, { minW: 380 });
+        const h = this.hint();
+        if (h) { const rr = this.roomRect(h.t, h.r); Fx.finger(ctx, rr.x + rr.w / 2 - this.camX, rr.y + rr.h / 2 + 10); }
       }
     },
 
@@ -235,8 +268,13 @@ const TowerScene = (() => {
     powerTag(ctx, x, y, str, color, sc = 1) {
       ctx.font = `900 ${26 * sc}px "Trebuchet MS", Arial, sans-serif`;
       const w = ctx.measureText(str).width + 22;
+      D.rr(ctx, x - w / 2, y - 17 * sc + 3, w, 34 * sc, 17 * sc);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill();
       D.rr(ctx, x - w / 2, y - 17 * sc, w, 34 * sc, 17 * sc);
-      ctx.fillStyle = color;
+      const g = ctx.createLinearGradient(0, y - 17 * sc, 0, y + 17 * sc);
+      g.addColorStop(0, Fx.shade(color, 0.3)); g.addColorStop(1, color);
+      ctx.fillStyle = g;
       ctx.fill();
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#fff';
@@ -254,13 +292,22 @@ const TowerScene = (() => {
       ctx.fillStyle = '#2b2150';
       D.rr(ctx, x0 - 6, top - 6, tw + 12, GROUND - top + 6, 8);
       ctx.fill();
-      ctx.fillStyle = active ? '#8f7cc9' : '#6b5b95';
+      const bg2 = ctx.createLinearGradient(x0, 0, x0 + tw, 0);
+      bg2.addColorStop(0, active ? '#a28fdb' : '#7d6ca6'); bg2.addColorStop(0.5, active ? '#8f7cc9' : '#6b5b95'); bg2.addColorStop(1, active ? '#6f5cae' : '#554681');
+      ctx.fillStyle = bg2;
       D.rr(ctx, x0, top, tw, GROUND - top, 6);
       ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      for (let by = top + 14; by < GROUND; by += 22) ctx.fillRect(x0 + 2, by, tw - 4, 2);
       // roof
       ctx.fillStyle = isHome ? '#2563eb' : tower.some(r => r.boss) ? '#7e22ce' : '#b91c1c';
       ctx.beginPath();
       ctx.moveTo(x0 - 16, top); ctx.lineTo(x0 + tw / 2, top - 70); ctx.lineTo(x0 + tw + 16, top);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      ctx.moveTo(x0 - 16, top); ctx.lineTo(x0 + tw / 2, top - 70); ctx.lineTo(x0 + tw / 2 - 10, top);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#facc15';
